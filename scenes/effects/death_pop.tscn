@@ -1,0 +1,23 @@
+[gd_scene load_steps=3 format=3 uid="uid://deathpop001"]
+
+[ext_resource type="Script" path="res://scenes/effects/death_pop.gd" id="1_pop"]
+
+[sub_resource type="ParticleProcessMaterial" id="ParticleProcessMaterial_pop"]
+emission_shape = 1
+emission_sphere_radius = 15.0
+direction = Vector3(0, 0, 0)
+spread = 180.0
+initial_velocity_min = 100.0
+initial_velocity_max = 350.0
+gravity = Vector3(0, 200, 0)
+scale_min = 3.0
+scale_max = 8.0
+color = Color(1, 1, 1, 1)
+
+[node name="DeathPop" type="GPUParticles2D"]
+amount = 24
+process_material = SubResource("ParticleProcessMaterial_pop")
+lifetime = 0.6
+one_shot = true
+explosiveness = 1.0
+script = ExtResource("1_pop")

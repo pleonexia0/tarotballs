@@ -1,0 +1,32 @@
+[gd_scene load_steps=2 format=3 uid="uid://sword001"]
+
+[ext_resource type="Script" path="res://scenes/weapons/sword.gd" id="1_sword"]
+
+[node name="Sword" type="Area2D"]
+z_index = 2
+z_as_relative = false
+collision_layer = 2
+collision_mask = 1
+monitoring = true
+monitorable = false
+script = ExtResource("1_sword")
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="."]
+position = Vector2(0, 15)
+
+[node name="Blade" type="Polygon2D" parent="."]
+color = Color(0.75, 0.75, 0.8, 1)
+polygon = PackedVector2Array(-5, 0, 5, 0, 5, 40, 0, 46, -5, 40)
+
+[node name="BladeOutline" type="Line2D" parent="."]
+points = PackedVector2Array(-5, 0, 5, 0, 5, 40, 0, 46, -5, 40, -5, 0)
+width = 2.5
+default_color = Color(1, 1, 1, 1)
+
+[node name="Guard" type="Polygon2D" parent="."]
+color = Color(0.72, 0.53, 0.04, 1)
+polygon = PackedVector2Array(-9, -4, 9, -4, 9, 4, -9, 4)
+
+[node name="Handle" type="Polygon2D" parent="."]
+color = Color(0.55, 0.27, 0.07, 1)
+polygon = PackedVector2Array(-3, -4, 3, -4, 3, -18, -3, -18)

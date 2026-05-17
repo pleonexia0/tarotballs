@@ -1,0 +1,2747 @@
+extends RigidBody2D
+class_name Ball
+
+signal died(ball: Ball)
+signal hp_changed(ball: Ball, new_hp: float)
+
+const DEATH_STATE_IDLE: int = 0
+const DEATH_STATE_WINDUP: int = 1
+const DEATH_STATE_SLASH: int = 2
+const DEATH_STATE_RECOVER: int = 3
+const JUSTICE_WAVE_SCRIPT_PATH: String = "res://scripts/justice_wave.gd"
+const DEATH_SCYTHE_TEXTURE_PATH: String = "res://assets/weapons/death/scythe.png"
+const DEATH_SCYTHE_TEXTURE_ROTATION_OFFSET: float = 2.06
+const DEATH_SCYTHE_REFERENCE_LENGTH: float = 644.0
+const DEATH_SCYTHE_BLADE_TIP_POINT: Vector2 = Vector2(-644.0, -9.0)
+const STRENGTH_AXE_TEXTURE_PATH: String = "res://assets/weapons/strength/axe.png"
+var _death_scythe_texture: Texture2D = null
+var _strength_axe_texture: Texture2D = null
+var _death_scythe_blade_polygon_points: Array[Vector2] = [
+	Vector2(-274.0, -518.0),
+	Vector2(-338.0, -507.0),
+	Vector2(-409.0, -480.0),
+	Vector2(-491.0, -427.0),
+	Vector2(-561.0, -348.0),
+	Vector2(-610.0, -250.0),
+	Vector2(-638.0, -143.0),
+	Vector2(-644.0, -9.0),
+	Vector2(-588.0, -89.0),
+	Vector2(-548.0, -168.0),
+	Vector2(-500.0, -258.0),
+	Vector2(-444.0, -353.0),
+	Vector2(-382.0, -432.0),
+	Vector2(-325.0, -483.0),
+	Vector2(-277.0, -500.0),
+]
+var _death_scythe_handle_polygon_points: Array[Vector2] = [
+	Vector2(-228.0, -430.0),
+	Vector2(-194.0, -408.0),
+	Vector2(270.0, 458.0),
+	Vector2(236.0, 476.0),
+]
+
+@export var max_hp: float = 100.0
+@export var ball_color: Color = Color.CORNFLOWER_BLUE
+@export var ball_radius: float = 40.0
+@export var min_speed: float = 600.0
+@export var max_speed: float = 600.0
+@export var ball_name: String = "Ball"
+@export var team_id: int = -1
+
+# Weapon properties
+var has_weapon: bool = false
+var weapon_type: String = "sword" # sword, spear, hammer, dagger, greatsword, flail
+var weapon_color: Color = Color.SILVER
+var weapon_angle: float = 0.0
+var weapon_spin_speed: float = 2.5
+var weapon_orbit: float = 55.0
+var weapon_length: float = 55.0
+var weapon_width: float = 10.0
+var weapon_damage: float = 1.0
+var weapon_knockback: float = 400.0
+var weapon_hit_cooldown: float = 0.4
+var weapon_count: int = 1
+var _weapon_hit_timers: Dictionary = {}
+var _parry_cooldown: float = 0.0
+var _hitstop_request_id: int = 0
+
+# Scaling mode:
+# "damage", "speed", "length", "width", "orbit", "knockback", "cooldown", "none"
+var scaling_mode: String = "none"
+var damage_per_hit_increase: float = 1.0
+var speed_per_hit_increase: float = 0.15
+var length_per_hit_increase: float = 0.0
+var width_per_hit_increase: float = 0.0
+var orbit_per_hit_increase: float = 0.0
+var knockback_per_hit_increase: float = 0.0
+var cooldown_per_hit_change: float = 0.0
+var hit_count: int = 0
+
+var current_hp: float
+var is_dead: bool = false
+var root_timer: float = 0.0
+var forced_freeze_timer: float = 0.0
+var forced_freeze_release_impulse: Vector2 = Vector2.ZERO
+var forced_freeze_lock_rotation: bool = false
+var gutted_stacks: int = 0
+var gutted_timer: float = 0.0
+var gutted_base_bleed_per_second: float = 0.0
+var gutted_speed_bleed_per_second: float = 0.0
+
+# Laser properties
+var is_laser_type: bool = false
+var laser_points: Array[Vector2] = []
+var laser_damage: float = 0.05 # Continuous damage per frame
+var laser_color: Color = Color(1, 0, 0, 0.8)
+var laser_prism_root_duration: float = 0.12
+var laser_prism_root_cooldown: float = 0.55
+var _laser_prism_root_timers: Dictionary = {}
+
+# Shotgun properties
+var is_shotgun_type: bool = false
+var shotgun_cooldown: float = 2.0
+var shotgun_bullet_damage: float = 4.0
+var shotgun_pellet_count: int = 3
+var shotgun_spread: float = 0.2
+var _shotgun_timer: float = 0.0
+
+# Vampire properties
+var is_vampire_type: bool = false
+var grabbed_victim: Ball = null
+var grab_timer: float = 0.0
+var grab_duration: float = 2.0
+var grab_cooldown: float = 0.0
+var grab_cooldown_max: float = 4.0
+var drain_per_second: float = 5.0 # 10 total over 2 seconds
+
+# Stinger/Poison properties
+var is_stinger_type: bool = false
+var poison_timer: float = 0.0
+var poison_remaining_damage: float = 0.0
+var sting_immediate_damage: float = 1.0
+var sting_poison_damage: float = 5.0
+var sting_poison_duration: float = 3.0
+var sting_radius: float = 12.0
+
+# Chariot properties
+var is_chariot_type: bool = false
+var dash_cooldown: float = 5.0
+var _dash_timer: float = 0.0
+var dash_prepare_time: float = 0.5 # Shorter charge time from 1.0
+var _dash_prepare_timer: float = 0.0
+var is_dashing: bool = false
+var _dash_duration: float = 0.4
+var _dash_duration_timer: float = 0.0
+var dash_damage: float = 5.0 # Adjusted from 8.0
+var _collision_cooldowns: Dictionary = {} # ball -> timer
+var _dash_fire_trail: Array[Dictionary] = [] # [{pos, ttl}]
+
+# Priestess properties
+var is_priestess_type: bool = false
+var sigil_count: int = 3
+var sigil_damage: float = 3.1
+var sigil_radius: float = 10.0
+var sigil_orbit: float = 72.0
+var sigil_spin_speed: float = 1.15
+var sigil_hit_cooldown: float = 0.36
+var _sigil_hit_timers: Dictionary = {}
+
+# Strength properties (Berserker)
+var is_strength_type: bool = false
+var strength_axe_damage_min: float = 3.0
+var strength_axe_damage_max: float = 45.0
+var strength_axe_cooldown_min: float = 0.8
+var strength_axe_cooldown_max: float = 0.2
+var strength_axe_range_min: float = 85.0
+var strength_axe_range_max: float = 240.0
+var strength_axe_dash_force: float = 600.0
+var _strength_axe_angle: float = 0.0
+var _strength_axe_cooldown_timer: float = 0.0
+var _strength_axe_swing_timer: float = 0.0
+var _strength_axe_target: Ball = null
+var _strength_axe_hit_targets: Dictionary = {}
+var _titan_slam_rings: Array[Dictionary] = []
+
+# Hermit properties
+var is_hermit_type: bool = false
+var hermit_gaze_range: float = 250.0
+var hermit_gaze_arc: float = 0.96
+var hermit_gaze_rotation_period: float = 10.0
+var hermit_gaze_freeze_duration: float = 3.0
+var hermit_gaze_tick_damage: float = 1.0
+var hermit_gaze_tick_interval: float = 0.3
+var hermit_gaze_release_impulse: float = 240.0
+var hermit_gaze_retrigger_delay: float = 0.7
+var _hermit_gaze_angle: float = 0.0
+var _hermit_gaze_tick_timer: float = 0.0
+var _hermit_gaze_freeze_timer: float = 0.0
+var _hermit_gaze_retrigger_timer: float = 0.0
+var _hermit_target: Node2D = null
+var _hermit_captured_targets: Array = []
+
+# Sun properties
+var is_sun_type: bool = false
+var sun_aura_radius: float = 168.0
+var sun_aura_damage_per_second: float = 24.0
+var sun_core_multiplier: float = 1.25
+var _sun_aura_angle: float = 0.0
+var _sun_gravity_pulse_timer: float = 0.0
+var _sun_target_center_timers: Dictionary = {}
+
+# Emperor properties
+var is_emperor_type: bool = false
+var emperor_mass_multiplier: float = 8.0
+
+# Justice properties
+var is_justice_type: bool = false
+var justice_shield_arc: float = 1.52
+var justice_shield_turn_speed: float = 4.8
+var justice_shield_radius: float = 58.0
+var justice_guard_energy_needed: float = 6.5
+var justice_guard_energy_decay: float = 0.30
+var justice_retribution_scale: float = 1.1
+var justice_counter_base_damage: float = 6.0
+var justice_counter_duration: float = 0.18
+var justice_counter_cooldown_max: float = 0.34
+var justice_counter_range: float = 148.0
+var justice_counter_knockback: float = 660.0
+var justice_shield_pushback: float = 480.0
+var justice_heavy_block_threshold: float = 5.0
+
+# Mutation properties (Build-defining upgrades)
+var has_360_justice_counter: bool = false
+var has_death_shadow_slash: bool = false
+var has_thorns_armor: bool = false
+var has_frost_core: bool = false
+var has_gravity_vortex: bool = false
+var has_berserker_blood: bool = false
+var has_phase_shift: bool = false # Invincible after wall bounce
+var has_chain_spark: bool = false # Chance to hit another enemy
+var has_overcharge_shield: bool = false # Passive shield every X seconds
+var has_vampire_leech_all: bool = false # Vampire drain heals from all hits
+var has_chariot_fire_trail: bool = false # Dash leaves fire
+var has_hermit_omni_gaze: bool = false # Hermit gaze is 360 but shorter range
+var has_magician_prism_lattice: bool = false # Laser walls gain prism side-beams
+var has_tower_collapse_salvo: bool = false # Tower shotgun pellets split once
+var has_hanged_fate_noose: bool = false # Hanged man threads root on multiple hits
+var has_empress_swarm_throne: bool = false # Spawnlings split on death
+var has_moon_lunar_eclipse: bool = false # Moon afterimages radius doubles and stacks damage
+var has_sun_gravity_collapse: bool = false # Sun aura pulls in and bursts in center
+var has_emperor_scorched_earth: bool = false # Emperor blasts leave mud zones
+
+var _phase_shift_timer: float = 0.0
+var _overcharge_shield_active: bool = false
+var _overcharge_timer: float = 0.0
+const OVERCHARGE_COOLDOWN: float = 5.0
+var _justice_shield_angle: float = 0.0
+var _justice_guard_energy: float = 0.0
+var _justice_counter_timer: float = 0.0
+var _justice_counter_cooldown: float = 0.0
+var _justice_counter_damage: float = 0.0
+var _justice_counter_start_angle: float = 0.0
+var _justice_counter_end_angle: float = 0.0
+var _justice_counter_swing_angle: float = 0.0
+var _justice_counter_fired: bool = false
+var _justice_block_flash_timer: float = 0.0
+var _justice_block_flash_pos: Vector2 = Vector2.ZERO
+
+# Death properties
+var is_death_type: bool = false
+var death_detection_radius: float = 226.0
+var death_windup_time: float = 0.42
+var death_slash_duration: float = 0.22
+var death_recover_time: float = 0.82
+var death_slash_damage: float = 6.4
+var death_slash_knockback: float = 520.0
+var death_gutted_duration: float = 4.2
+var death_gutted_base_bleed_per_second: float = 0.55
+var death_gutted_speed_bleed_per_second: float = 1.10
+var death_gutted_max_stacks: int = 3
+var death_scythe_orbit: float = 54.0
+var death_scythe_length: float = 88.0
+var death_scythe_blade_radius: float = 34.0
+var _death_state: int = DEATH_STATE_IDLE
+var _death_state_timer: float = 0.0
+var _death_target: Node2D = null
+var _death_scythe_angle: float = 0.0
+var _death_attack_angle: float = 0.0
+var _death_slash_hit_targets: Dictionary = {}
+var _death_shadow_hit_targets: Dictionary = {}
+
+# Empress properties
+var is_empress_type: bool = false
+var empress_spawn_cooldown_max: float = 1.9
+var empress_spawn_max_count: int = 5
+var empress_spawnling_hp: float = 7.0
+var empress_spawnling_speed: float = 210.0
+var empress_spawnling_radius: float = 14.0
+var empress_spawnling_impact_damage: float = 0.8
+var empress_attach_damage_per_second: float = 5.0
+var empress_attach_duration: float = 2.8
+var _empress_spawn_timer: float = 0.0
+
+# Hanged Man properties
+var is_hanged_man_type: bool = false
+var hanged_thread_duration: float = 6.0
+var hanged_thread_max_count: int = 15
+var hanged_thread_damage: float = 1.0
+var hanged_thread_slow: float = 0.30
+var hanged_thread_radius: float = 9.0
+var hanged_thread_max_length: float = 300.0
+var hanged_thread_target_cooldown: float = 0.55
+var hanged_thread_spawn_cooldown_max: float = 0.08
+var _hanged_thread_spawn_cooldown: float = 0.0
+var _hanged_thread_anchors: Array[Vector2] = []
+var _hanged_thread_ttls: Array[float] = []
+var _hanged_thread_hit_timers: Dictionary = {}
+
+# Moon properties
+var is_moon_type: bool = false
+var moon_afterimage_min_speed: float = 40.0
+var moon_afterimage_spacing: float = 26.0
+var moon_afterimage_duration: float = 7.0
+var moon_afterimage_max_count: int = 18
+var moon_afterimage_damage: float = 5.0
+var moon_afterimage_root_duration: float = 0.45
+var moon_afterimage_radius: float = 48.0
+var moon_afterimage_target_cooldown: float = 0.9
+var _moon_afterimage_anchor_initialized: bool = false
+var _moon_afterimage_anchor: Vector2 = Vector2.ZERO
+var _moon_afterimage_positions: Array[Vector2] = []
+var _moon_afterimage_ttls: Array[float] = []
+var _moon_afterimage_hit_timers: Dictionary = {}
+
+var _parry_flash_timer: float = 0.0
+var _parry_flash_pos: Vector2 = Vector2.ZERO
+
+@onready var hp_label: Label = $HPLabel
+@onready var collision_shape: CollisionShape2D = $CollisionShape2D
+@onready var name_label: Label = $NameLabel
+
+func _ready() -> void:
+	current_hp = max_hp
+	if is_emperor_type:
+		mass *= emperor_mass_multiplier
+	weapon_angle = randf() * TAU
+	_death_scythe_angle = weapon_angle
+	_strength_axe_angle = weapon_angle
+	_hermit_gaze_angle = weapon_angle
+	_justice_shield_angle = weapon_angle
+	_justice_counter_swing_angle = weapon_angle
+	_load_death_scythe_texture()
+	_load_strength_axe_texture()
+	z_index = 1
+	_apply_label_style()
+	_update_visuals()
+	_update_hp_display()
+	_refresh_contact_monitor()
+
+func _load_death_scythe_texture() -> void:
+	var image: Image = Image.load_from_file(DEATH_SCYTHE_TEXTURE_PATH)
+	if image == null or image.is_empty():
+		_death_scythe_texture = null
+		return
+	_death_scythe_texture = ImageTexture.create_from_image(image)
+
+func _load_strength_axe_texture() -> void:
+	if not FileAccess.file_exists(STRENGTH_AXE_TEXTURE_PATH):
+		return
+	var image: Image = Image.load_from_file(STRENGTH_AXE_TEXTURE_PATH)
+	if image == null or image.is_empty():
+		_strength_axe_texture = null
+		return
+	_strength_axe_texture = ImageTexture.create_from_image(image)
+
+func _refresh_contact_monitor() -> void:
+	if is_laser_type or is_vampire_type or is_stinger_type or is_chariot_type or is_hanged_man_type or has_thorns_armor:
+		contact_monitor = true
+		max_contacts_reported = 4
+		if not body_entered.is_connected(_on_ball_body_entered):
+			body_entered.connect(_on_ball_body_entered)
+
+func apply_forced_freeze(duration: float, release_impulse: Vector2 = Vector2.ZERO) -> void:
+	if duration <= 0.0:
+		return
+	forced_freeze_timer = maxf(forced_freeze_timer, duration)
+	forced_freeze_release_impulse = release_impulse
+	if not forced_freeze_lock_rotation:
+		lock_rotation = true
+		forced_freeze_lock_rotation = true
+	linear_velocity = Vector2.ZERO
+	angular_velocity = 0.0
+	sleeping = false
+
+func _update_forced_freeze(delta: float) -> bool:
+	if forced_freeze_timer <= 0.0:
+		if forced_freeze_lock_rotation:
+			lock_rotation = false
+			forced_freeze_lock_rotation = false
+		return false
+	forced_freeze_timer = maxf(0.0, forced_freeze_timer - delta)
+	linear_velocity = Vector2.ZERO
+	angular_velocity = 0.0
+	lock_rotation = true
+	sleeping = false
+	queue_redraw()
+	if forced_freeze_timer <= 0.0 and forced_freeze_release_impulse.length_squared() > 0.001 and not is_dead:
+		apply_central_impulse(forced_freeze_release_impulse)
+		forced_freeze_release_impulse = Vector2.ZERO
+	if forced_freeze_timer <= 0.0 and forced_freeze_lock_rotation:
+		lock_rotation = false
+		forced_freeze_lock_rotation = false
+	return true
+
+func apply_poison(damage: float, duration: float) -> void:
+	poison_timer = duration
+	poison_remaining_damage = damage # Reset damage instead of stacking
+	# Visual hint for poison
+	modulate = Color(0.7, 0.4, 1.0)
+	var tween = create_tween()
+	tween.tween_property(self, "modulate", Color.WHITE, 0.2).set_delay(duration)
+
+func _on_ball_body_entered(body: Node) -> void:
+	if is_dead:
+		return
+		
+	if is_laser_type:
+		# Wall is on layer 4 (bit 2)
+		if body is StaticBody2D and (body.collision_layer & 4):
+			var contact_pos: Vector2 = _get_surface_anchor_point(body)
+			# Laser points need to be far enough from the last point
+			if laser_points.size() == 0 or laser_points[-1].distance_to(contact_pos) > 40.0:
+				laser_points.append(contact_pos)
+				# print("Laser point added at: ", contact_pos)
+				queue_redraw()
+				
+	if is_stinger_type:
+		# Wall is on layer 4 (bit 2)
+		if body is StaticBody2D and (body.collision_layer & 4):
+			_spawn_sting()
+				
+	if is_chariot_type:
+		if body is Ball and not body.is_dead and body != self and is_hostile_to_ball(body):
+			if not body in _collision_cooldowns:
+				var final_damage = dash_damage * 2.0 if is_dashing else dash_damage
+				var force = 1200.0 if is_dashing else 300.0
+				if body.try_justice_block_from_point(global_position, final_damage, self, force):
+					_collision_cooldowns[body] = 0.5
+					if is_dashing:
+						is_dashing = false
+					return
+				body.take_damage(final_damage, self)
+				# Strong knockback
+				var dir = (body.global_position - global_position).normalized()
+				body.apply_central_impulse(dir * force)
+				_collision_cooldowns[body] = 0.5 # Prevent multi-hit in one collision
+				if is_dashing:
+					is_dashing = false # Stop dash after hitting
+				
+	if is_vampire_type and grab_cooldown <= 0.0 and grabbed_victim == null:
+		if body is Ball and not body.is_dead and body != self and is_hostile_to_ball(body):
+			_start_grab(body)
+
+	if is_hanged_man_type and _hanged_thread_spawn_cooldown <= 0.0:
+		if body is StaticBody2D and (body.collision_layer & 4):
+			_spawn_hanged_thread(_get_surface_anchor_point(body))
+
+	if has_thorns_armor:
+		if body is StaticBody2D and (body.collision_layer & 4):
+			_trigger_thorns_burst()
+			
+	if has_phase_shift:
+		if body is StaticBody2D and (body.collision_layer & 4):
+			_phase_shift_timer = 0.5
+			queue_redraw()
+
+func _spawn_sting() -> void:
+	var sting = Area2D.new()
+	sting.set_script(load("res://scripts/poison_sting.gd"))
+	sting.position = global_position
+	sting.source_ball = self
+	sting.poison_damage = sting_poison_damage
+	sting.poison_duration = sting_poison_duration
+	sting.immediate_damage = sting_immediate_damage
+	sting.radius = sting_radius
+	get_parent().add_child(sting)
+
+func _start_grab(victim: Ball) -> void:
+	if victim.try_justice_block_from_point(global_position, maxf(1.0, drain_per_second * 0.35), self, linear_velocity.length()):
+		grab_cooldown = maxf(grab_cooldown, grab_cooldown_max * 0.6)
+		return
+	grabbed_victim = victim
+	grab_timer = grab_duration
+	# Optional: change victim's state if they have an AI or special movement
+	# For now, we'll just forcefully move them in _physics_process
+	
+func _stop_grab() -> void:
+	if grabbed_victim:
+		# Launch victim in a random direction
+		var launch_dir = Vector2.RIGHT.rotated(randf() * TAU)
+		grabbed_victim.apply_central_impulse(launch_dir * 600.0)
+		grabbed_victim = null
+	grab_cooldown = grab_cooldown_max
+
+func _physics_process(delta: float) -> void:
+	if is_dead:
+		return
+		
+	# Mutation Timers
+	if _phase_shift_timer > 0.0:
+		_phase_shift_timer -= delta
+		if _phase_shift_timer <= 0.0:
+			queue_redraw()
+	if not _titan_slam_rings.is_empty():
+		var ring_index := 0
+		while ring_index < _titan_slam_rings.size():
+			_titan_slam_rings[ring_index]["ttl"] = maxf(0.0, float(_titan_slam_rings[ring_index]["ttl"]) - delta)
+			if _titan_slam_rings[ring_index]["ttl"] <= 0.0:
+				_titan_slam_rings.remove_at(ring_index)
+			else:
+				ring_index += 1
+		queue_redraw()
+	if not _laser_prism_root_timers.is_empty():
+		_tick_laser_prism_root_timers(delta)
+			
+	if has_overcharge_shield and not _overcharge_shield_active:
+		_overcharge_timer += delta
+		if _overcharge_timer >= OVERCHARGE_COOLDOWN:
+			_overcharge_shield_active = true
+			_overcharge_timer = 0.0
+			queue_redraw()
+		
+	# Gravity Vortex mutation: Pull enemies while moving
+	if has_gravity_vortex and linear_velocity.length() > 200.0:
+		_apply_gravity_vortex(delta)
+
+	var is_force_frozen := _update_forced_freeze(delta)
+	if is_force_frozen and not (is_hermit_type and _hermit_gaze_freeze_timer > 0.0):
+		return
+
+	if root_timer > 0.0:
+		root_timer = maxf(0.0, root_timer - delta)
+		linear_velocity = Vector2.ZERO
+		queue_redraw()
+
+	_update_gutted(delta)
+	
+	if is_chariot_type and root_timer <= 0.0:
+		_dash_timer -= delta
+		
+		# Update collision cooldowns
+		for b in _collision_cooldowns.keys():
+			_collision_cooldowns[b] -= delta
+			if _collision_cooldowns[b] <= 0:
+				_collision_cooldowns.erase(b)
+		
+		if not is_dashing and _dash_prepare_timer <= 0 and _dash_timer <= 0:
+			# Start seeking target
+			var target = _find_nearest_enemy()
+			if target:
+				_dash_prepare_timer = dash_prepare_time
+				# Visual tell: stop briefly
+				linear_velocity *= 0.1
+		
+		if _dash_prepare_timer > 0:
+			_dash_prepare_timer -= delta
+			linear_velocity = Vector2.ZERO # Stationary during charge
+			if _dash_prepare_timer <= 0:
+				# GO!
+				var target = _find_nearest_enemy()
+				if target:
+					var dir = (target.global_position - global_position).normalized()
+					linear_velocity = dir * 2500.0 # Greatly increased speed from 1500
+					is_dashing = true
+					_dash_duration_timer = _dash_duration
+					_dash_timer = dash_cooldown
+		
+		if is_dashing:
+			_dash_duration_timer -= delta
+			if has_chariot_fire_trail:
+				_update_fire_trail(delta)
+			if _dash_duration_timer <= 0:
+				is_dashing = false
+		elif not _dash_fire_trail.is_empty():
+			_update_fire_trail(delta)
+		
+		queue_redraw() # To update cooldown bar
+
+	if is_death_type:
+		_update_death_state(delta)
+	if is_strength_type:
+		_update_strength_axe(delta)
+	if is_justice_type:
+		_update_justice_state(delta)
+	if is_hermit_type and _hermit_gaze_freeze_timer > 0.0:
+		_update_hermit_gaze(delta)
+	if forced_freeze_timer > 0.0:
+		return
+	
+	# Maintain speed within [min_speed, max_speed] range
+	# Skip for Chariot during preparation (it needs to stay still)
+	if is_chariot_type and root_timer <= 0.0 and (_dash_prepare_timer > 0 or is_dashing):
+		return
+
+	var current_speed: float = linear_velocity.length()
+	if root_timer > 0.0:
+		linear_velocity = Vector2.ZERO
+	elif is_death_type and _death_state != DEATH_STATE_IDLE:
+		_apply_death_state_movement(delta)
+	elif is_justice_type and _justice_counter_timer > 0.0:
+		_apply_justice_counter_movement(delta)
+	elif current_speed > 0.1:
+		var target_speed: float = clampf(current_speed, min_speed, max_speed)
+		if abs(current_speed - target_speed) > 1.0:
+			linear_velocity = linear_velocity.normalized() * target_speed
+	else:
+		# If somehow stopped, push in a random direction
+		apply_central_impulse(Vector2.RIGHT.rotated(randf() * TAU) * min_speed)
+	
+	if is_vampire_type:
+		grab_cooldown = max(0.0, grab_cooldown - delta)
+		if grabbed_victim:
+			if not is_instance_valid(grabbed_victim) or grabbed_victim.is_dead:
+				grabbed_victim = null
+			else:
+				grab_timer -= delta
+				# Drain HP
+				var drain = drain_per_second * delta
+				if grabbed_victim.is_justice_type:
+					drain = grabbed_victim.apply_justice_guard_damage(global_position, drain, self, 90.0, 0.55, 0.90, 0.0, false)
+				grabbed_victim.take_damage(drain, self)
+				current_hp = min(max_hp, current_hp + drain)
+				_update_hp_display()
+				
+				# Force victim to follow
+				var target_pos = global_position + (grabbed_victim.global_position - global_position).normalized() * (ball_radius * 2.1)
+				grabbed_victim.global_position = grabbed_victim.global_position.lerp(target_pos, 0.3)
+				grabbed_victim.linear_velocity = linear_velocity
+				
+				if grab_timer <= 0.0:
+					_stop_grab()
+		else:
+			# Fallback grab check if signal missed
+			for body in get_colliding_bodies():
+				if body is Ball and not body.is_dead and body != self and grab_cooldown <= 0.0:
+					_start_grab(body)
+					break
+					
+	if poison_timer > 0.0:
+		var tick_damage = (poison_remaining_damage / poison_timer) * delta
+		take_damage(tick_damage)
+		poison_remaining_damage -= tick_damage
+		poison_timer -= delta
+		if poison_timer <= 0:
+			modulate = Color.WHITE
+			poison_remaining_damage = 0.0
+
+	if _hanged_thread_spawn_cooldown > 0.0:
+		_hanged_thread_spawn_cooldown = maxf(0.0, _hanged_thread_spawn_cooldown - delta)
+
+	if is_priestess_type:
+		weapon_angle += sigil_spin_speed * TAU * delta
+		_tick_sigil_hit_timers(delta)
+		_check_priestess_hits()
+		queue_redraw()
+
+	if is_hermit_type:
+		_update_hermit_gaze(delta)
+
+	if is_sun_type:
+		_apply_sun_aura(delta)
+		queue_redraw()
+
+	if is_empress_type:
+		_update_empress_brood(delta)
+
+	if is_hanged_man_type:
+		_update_hanged_threads(delta)
+
+	if is_moon_type:
+		_update_moon_afterimages(delta)
+	
+	# Always redraw if we are laser type to handle coordinate shifts
+	if is_laser_type and laser_points.size() >= 2:
+		queue_redraw()
+	
+	if is_vampire_type and grabbed_victim:
+		queue_redraw()
+
+	if is_hermit_type:
+		queue_redraw()
+
+	if is_moon_type and not _moon_afterimage_positions.is_empty():
+		queue_redraw()
+
+	if gutted_stacks > 0:
+		queue_redraw()
+
+	if is_hanged_man_type and not _hanged_thread_anchors.is_empty():
+		queue_redraw()
+
+	if is_empress_type and _count_empress_spawnlings() > 0:
+		queue_redraw()
+
+	if is_death_type:
+		queue_redraw()
+	if is_justice_type:
+		queue_redraw()
+	
+	if _parry_flash_timer > 0.0:
+		_parry_flash_timer -= delta
+		queue_redraw()
+	if has_weapon:
+		weapon_angle += weapon_spin_speed * TAU * delta
+		queue_redraw()
+		_parry_cooldown = max(0.0, _parry_cooldown - delta)
+		_check_weapon_hits(delta)
+	
+	if is_laser_type and laser_points.size() >= 2:
+		_check_laser_damage()
+		
+	if is_shotgun_type and not is_dead:
+		_shotgun_timer -= delta
+		if _shotgun_timer <= 0:
+			_fire_shotgun()
+			_shotgun_timer = shotgun_cooldown
+
+func _fire_shotgun() -> void:
+	var target = _find_nearest_enemy()
+	if target:
+		var dir = (target.global_position - global_position).normalized()
+		var pellet_total: int = max(1, shotgun_pellet_count)
+		for i in range(pellet_total):
+			var angle: float = 0.0
+			if pellet_total > 1:
+				angle = lerpf(-shotgun_spread, shotgun_spread, float(i) / float(pellet_total - 1))
+			var bullet_dir = dir.rotated(angle)
+			_spawn_bullet(bullet_dir)
+
+func _spawn_bullet(dir: Vector2) -> void:
+	var bullet = Area2D.new()
+	bullet.set_script(load("res://scripts/bullet.gd"))
+	bullet.position = global_position + dir * (ball_radius + 15.0)
+	bullet.velocity = dir * 300.0 # Nerfed speed from 450
+	bullet.damage = shotgun_bullet_damage
+	bullet.source_ball = self
+	if "can_split" in bullet:
+		bullet.can_split = has_tower_collapse_salvo
+	get_parent().add_child(bullet)
+
+func _find_nearest_enemy() -> Ball:
+	var nearest: Ball = null
+	var nearest_dist: float = INF
+	for other in get_tree().get_nodes_in_group("balls"):
+		if other is Ball and is_hostile_to_ball(other) and not other.is_dead:
+			var dist = global_position.distance_to(other.global_position)
+			if dist < nearest_dist:
+				nearest_dist = dist
+				nearest = other
+	return nearest
+
+func _get_living_enemy_balls() -> Array[Ball]:
+	var living: Array[Ball] = []
+	for other_node in get_tree().get_nodes_in_group("balls"):
+		if other_node is Ball:
+			var other: Ball = other_node
+			if is_hostile_to_ball(other) and not other.is_dead:
+				living.append(other)
+	return living
+
+func _get_enemy_empress_spawnlings() -> Array[EmpressSpawnling]:
+	var living: Array[EmpressSpawnling] = []
+	for spawnling_node in get_tree().get_nodes_in_group("empress_spawnlings"):
+		if not (spawnling_node is EmpressSpawnling):
+			continue
+		var spawnling: EmpressSpawnling = spawnling_node
+		if spawnling.is_dead or not is_hostile_to_spawnling(spawnling):
+			continue
+		living.append(spawnling)
+	return living
+
+func _get_priestess_sigil_positions_global() -> Array[Vector2]:
+	var points: Array[Vector2] = []
+	var total: int = maxi(1, sigil_count)
+	for i in range(total):
+		var angle: float = weapon_angle + TAU * float(i) / float(total)
+		points.append(global_position + Vector2(cos(angle), sin(angle)) * sigil_orbit)
+	return points
+
+func _tick_sigil_hit_timers(delta: float) -> void:
+	var expired: Array = []
+	for target in _sigil_hit_timers.keys():
+		if not is_instance_valid(target):
+			expired.append(target)
+			continue
+		_sigil_hit_timers[target] -= delta
+		if _sigil_hit_timers[target] <= 0.0:
+			expired.append(target)
+	for target in expired:
+		_sigil_hit_timers.erase(target)
+
+func _check_priestess_hits() -> void:
+	var sigil_positions := _get_priestess_sigil_positions_global()
+	for other in _get_living_enemy_balls():
+		if other in _sigil_hit_timers:
+			continue
+		for sigil_pos in sigil_positions:
+			var dist: float = sigil_pos.distance_to(other.global_position)
+			if dist > other.ball_radius + sigil_radius:
+				continue
+			_sigil_hit_timers[other] = sigil_hit_cooldown
+			if other.try_justice_block_from_point(sigil_pos, sigil_damage, self, 120.0):
+				break
+			if not other.take_damage(sigil_damage, self):
+				break
+			var push_dir: Vector2 = (other.global_position - sigil_pos).normalized()
+			if push_dir.length_squared() <= 0.001:
+				push_dir = Vector2.RIGHT.rotated(randf() * TAU)
+			other.apply_central_impulse(push_dir * 120.0)
+			break
+	for spawnling in _get_enemy_empress_spawnlings():
+		if spawnling in _sigil_hit_timers:
+			continue
+		for sigil_pos in sigil_positions:
+			var dist: float = sigil_pos.distance_to(spawnling.global_position)
+			if dist > spawnling.ball_radius + sigil_radius:
+				continue
+			_sigil_hit_timers[spawnling] = sigil_hit_cooldown
+			spawnling.take_damage(sigil_damage, self)
+			break
+
+func _update_strength_axe(delta: float) -> void:
+	var hp_ratio = clampf(current_hp / max_hp, 0.0, 1.0)
+	var berserk_factor = 1.0 - hp_ratio
+	
+	var current_cooldown = lerpf(strength_axe_cooldown_min, strength_axe_cooldown_max, berserk_factor)
+	var current_range = lerpf(strength_axe_range_min, strength_axe_range_max, berserk_factor)
+	
+	_strength_axe_cooldown_timer = maxf(0.0, _strength_axe_cooldown_timer - delta)
+	
+	if _strength_axe_swing_timer > 0.0:
+		_strength_axe_swing_timer = maxf(0.0, _strength_axe_swing_timer - delta)
+		# Swing animation: rotate axe rapidly
+		var swing_progress = 1.0 - (_strength_axe_swing_timer / 0.15)
+		_strength_axe_angle = lerp_angle(_strength_axe_angle, _strength_axe_angle + PI * 0.8, swing_progress)
+		_check_axe_hits()
+		queue_redraw()
+		return
+
+	# Idle state: rotate axe slowly or point towards movement
+	if linear_velocity.length_squared() > 100.0:
+		_strength_axe_angle = lerp_angle(_strength_axe_angle, linear_velocity.angle(), delta * 5.0)
+	
+	if _strength_axe_cooldown_timer <= 0.0:
+		var target = _find_nearest_enemy()
+		if target:
+			var dist = global_position.distance_to(target.global_position)
+			if dist <= current_range + target.ball_radius:
+				# ATTACK!
+				_strength_axe_target = target
+				_strength_axe_angle = (target.global_position - global_position).angle() - PI * 0.4 # Start a bit back
+				_strength_axe_swing_timer = 0.15
+				_strength_axe_cooldown_timer = current_cooldown
+				_strength_axe_hit_targets.clear()
+				
+				# Dash forward
+				var dash_dir = (target.global_position - global_position).normalized()
+				apply_central_impulse(dash_dir * strength_axe_dash_force)
+				
+				queue_redraw()
+
+func _check_axe_hits() -> void:
+	var hp_ratio = clampf(current_hp / max_hp, 0.0, 1.0)
+	var berserk_factor = 1.0 - hp_ratio
+	var current_damage = lerpf(strength_axe_damage_min, strength_axe_damage_max, berserk_factor * berserk_factor)
+	var current_range = lerpf(strength_axe_range_min, strength_axe_range_max, berserk_factor)
+	
+	for other in _get_living_enemy_balls():
+		if other in _strength_axe_hit_targets:
+			continue
+		var to_other = other.global_position - global_position
+		var dist = to_other.length()
+		if dist > current_range + other.ball_radius:
+			continue
+			
+		# Check angle
+		var angle_to_other = to_other.angle()
+		var angle_diff = abs(wrapf(angle_to_other - _strength_axe_angle, -PI, PI))
+		if angle_diff < PI * 0.4: # Wide sweep
+			_strength_axe_hit_targets[other] = true
+			if other.try_justice_block_from_point(global_position, current_damage, self, 400.0):
+				continue
+			other.take_damage(current_damage, self)
+			other.apply_central_impulse(to_other.normalized() * 300.0)
+			
+			if has_berserker_blood:
+				_trigger_titan_slam(other.global_position)
+			_do_hitstop()
+
+func _trigger_titan_slam(pos: Vector2) -> void:
+	_flash_hit()
+	var slam_radius := 180.0
+	var slam_damage := 12.0
+	_titan_slam_rings.append({
+		"pos": pos,
+		"ttl": 0.24,
+		"duration": 0.24,
+		"radius": slam_radius
+	})
+	for other in _get_living_enemy_balls():
+		var dist = pos.distance_to(other.global_position)
+		if dist < slam_radius:
+			var ratio = 1.0 - (dist / slam_radius)
+			var final_damage: float = slam_damage * (0.45 + ratio * 0.55)
+			if not other.take_damage(final_damage, self):
+				continue
+			var push_dir = (other.global_position - pos).normalized()
+			if push_dir.length_squared() <= 0.001:
+				push_dir = Vector2.RIGHT.rotated(randf() * TAU)
+			other.apply_central_impulse(push_dir * (360.0 + 1180.0 * ratio))
+	queue_redraw()
+
+func _update_hermit_gaze(delta: float) -> void:
+	_hermit_gaze_retrigger_timer = maxf(0.0, _hermit_gaze_retrigger_timer - delta)
+	if _hermit_gaze_freeze_timer > 0.0:
+		_update_hermit_execution(delta)
+		return
+	var rotation_speed := TAU / maxf(0.1, hermit_gaze_rotation_period)
+	_hermit_gaze_angle = wrapf(_hermit_gaze_angle + rotation_speed * delta, -PI, PI)
+	if _hermit_gaze_retrigger_timer > 0.0:
+		return
+	var target := _find_hermit_gaze_target()
+	if is_instance_valid(target):
+		_start_hermit_execution(target)
+
+func _find_hermit_gaze_target() -> Node2D:
+	var best_target: Node2D = null
+	var best_distance: float = INF
+	for target in _get_hermit_gaze_candidates():
+		var to_target: Vector2 = target.global_position - global_position
+		var target_distance: float = to_target.length()
+		if target_distance < best_distance:
+			best_distance = target_distance
+			best_target = target
+	return best_target
+
+func _get_hermit_gaze_candidates() -> Array[Node2D]:
+	var candidates: Array[Node2D] = []
+	for other in _get_living_enemy_balls():
+		if not _is_hermit_target_available(other):
+			continue
+		if _is_target_inside_hermit_gaze(other, other.ball_radius):
+			candidates.append(other)
+	for spawnling in _get_enemy_empress_spawnlings():
+		if not _is_hermit_target_available(spawnling):
+			continue
+		if _is_target_inside_hermit_gaze(spawnling, spawnling.ball_radius):
+			candidates.append(spawnling)
+	return candidates
+
+func _is_target_inside_hermit_gaze(target: Node2D, radius: float = 0.0) -> bool:
+	if not _is_hermit_target_available(target):
+		return false
+	var to_target: Vector2 = target.global_position - global_position
+	var distance: float = to_target.length()
+	if distance <= 0.001 or distance > hermit_gaze_range + radius:
+		return false
+	var angle_diff: float = absf(wrapf(to_target.angle() - _hermit_gaze_angle, -PI, PI))
+	return angle_diff <= hermit_gaze_arc * 0.5
+
+func _start_hermit_execution(target: Node2D) -> void:
+	_hermit_captured_targets.clear()
+	_hermit_target = null
+	_hermit_gaze_freeze_timer = hermit_gaze_freeze_duration
+	_hermit_gaze_tick_timer = hermit_gaze_tick_interval
+	var release_dir := (target.global_position - global_position).normalized()
+	if release_dir.length_squared() <= 0.001:
+		release_dir = Vector2.RIGHT.rotated(_hermit_gaze_angle)
+	_hermit_gaze_angle = release_dir.angle()
+	apply_forced_freeze(hermit_gaze_freeze_duration)
+	if not _try_capture_hermit_target(target, hermit_gaze_freeze_duration):
+		_hermit_gaze_freeze_timer = 0.0
+		_hermit_gaze_retrigger_timer = hermit_gaze_retrigger_delay * 0.5
+		return
+	_capture_additional_hermit_targets()
+	queue_redraw()
+
+func _update_hermit_execution(delta: float) -> void:
+	_hermit_gaze_freeze_timer = maxf(0.0, _hermit_gaze_freeze_timer - delta)
+	_capture_additional_hermit_targets()
+	_prune_hermit_captured_targets()
+	if _hermit_captured_targets.is_empty():
+		_end_hermit_execution(true)
+		return
+	_hermit_gaze_tick_timer = maxf(0.0, _hermit_gaze_tick_timer - delta)
+	if _hermit_gaze_tick_timer <= 0.0:
+		_hermit_gaze_tick_timer = hermit_gaze_tick_interval
+		_hermit_apply_execution_tick()
+	if _hermit_gaze_freeze_timer <= 0.0:
+		_end_hermit_execution(false)
+	queue_redraw()
+
+func _hermit_apply_execution_tick() -> void:
+	_prune_hermit_captured_targets()
+	for target in _hermit_captured_targets.duplicate():
+		if not _is_hermit_target_valid(target):
+			continue
+		_hermit_apply_single_target_tick(target)
+
+func _try_capture_hermit_target(target: Node2D, freeze_duration: float) -> bool:
+	if not _is_hermit_target_valid(target):
+		return false
+	if _hermit_captured_targets.has(target):
+		return false
+	if target is Ball:
+		var ball_target: Ball = target
+		if ball_target.try_justice_block_from_point(global_position, hermit_gaze_tick_damage, self, 0.0):
+			return false
+	_hermit_apply_single_target_freeze(target, freeze_duration)
+	_hermit_captured_targets.append(target)
+	if not _is_hermit_target_valid(_hermit_target):
+		_hermit_target = target
+	return true
+
+func _capture_additional_hermit_targets() -> void:
+	for target in _get_hermit_gaze_candidates():
+		_try_capture_hermit_target(target, _hermit_gaze_freeze_timer)
+
+func _hermit_apply_single_target_tick(target) -> void:
+	if not _is_hermit_target_valid(target):
+		return
+	if target is Ball:
+		var ball_target: Ball = target
+		var tick_damage: float = hermit_gaze_tick_damage
+		if ball_target.is_justice_type:
+			var damage_ratio: float = maxf(0.45, ball_target.get_justice_damage_multiplier(global_position, ball_radius * 0.18))
+			tick_damage = ball_target.apply_justice_guard_damage(global_position, tick_damage, self, 0.0, damage_ratio, 0.30, 0.0, false)
+		elif ball_target.try_justice_block_from_point(global_position, tick_damage, self, 0.0):
+			return
+		if tick_damage <= 0.001:
+			return
+		ball_target.take_damage(tick_damage, self)
+		return
+	if target is EmpressSpawnling:
+		var spawnling_target: EmpressSpawnling = target
+		spawnling_target.take_damage(hermit_gaze_tick_damage, self)
+
+func _hermit_apply_single_target_freeze(target, freeze_duration: float) -> void:
+	if freeze_duration <= 0.0 or not _is_hermit_target_valid(target):
+		return
+	var release_dir: Vector2 = (target.global_position - global_position).normalized()
+	if release_dir.length_squared() <= 0.001:
+		release_dir = Vector2.RIGHT.rotated(_hermit_gaze_angle)
+	var release_impulse: Vector2 = release_dir * hermit_gaze_release_impulse
+	if target is Ball:
+		var ball_target: Ball = target
+		ball_target.apply_forced_freeze(freeze_duration, release_impulse)
+		return
+	if target is EmpressSpawnling:
+		var spawnling_target: EmpressSpawnling = target
+		spawnling_target.apply_forced_freeze(freeze_duration, release_impulse)
+
+func _is_hermit_target_available(target) -> bool:
+	return is_instance_valid(target) and not target.is_queued_for_deletion()
+
+func _is_hermit_target_valid(target) -> bool:
+	if not _is_hermit_target_available(target):
+		return false
+	if target is Ball:
+		return not target.is_dead
+	if target is EmpressSpawnling:
+		return not target.is_dead
+	return false
+
+func _prune_hermit_captured_targets() -> void:
+	var valid_targets: Array = []
+	for target in _hermit_captured_targets:
+		if _is_hermit_target_valid(target):
+			valid_targets.append(target)
+	_hermit_captured_targets = valid_targets
+	_hermit_target = _hermit_captured_targets[0] if not _hermit_captured_targets.is_empty() else null
+
+func _get_hermit_target_radius(target) -> float:
+	if target is Ball:
+		return target.ball_radius
+	if target is EmpressSpawnling:
+		return target.ball_radius
+	return ball_radius * 0.8
+
+func _end_hermit_execution(early_release: bool) -> void:
+	if early_release:
+		forced_freeze_timer = 0.0
+		forced_freeze_release_impulse = Vector2.ZERO
+	_hermit_gaze_freeze_timer = 0.0
+	_hermit_gaze_tick_timer = 0.0
+	_hermit_gaze_retrigger_timer = hermit_gaze_retrigger_delay
+	_hermit_captured_targets.clear()
+	_hermit_target = null
+	queue_redraw()
+
+func _apply_sun_aura(delta: float) -> void:
+	if has_sun_gravity_collapse:
+		_sun_gravity_pulse_timer -= delta
+		if _sun_gravity_pulse_timer <= 0:
+			_sun_gravity_pulse_timer = 2.5
+			_trigger_sun_gravity_pulse()
+
+	for other in _get_living_enemy_balls():
+		var distance: float = global_position.distance_to(other.global_position)
+		if distance > sun_aura_radius:
+			if _sun_target_center_timers.has(other):
+				_sun_target_center_timers[other] = maxf(0.0, _sun_target_center_timers[other] - delta)
+			continue
+		
+		var strength: float = 1.0 - (distance / sun_aura_radius)
+		var center_bonus: float = 0.35 + strength * strength * 2.15
+		var damage: float = sun_aura_damage_per_second * center_bonus * sun_core_multiplier * delta
+		
+		# Corona Burst logic
+		if has_sun_gravity_collapse and distance < ball_radius + 45.0:
+			if not _sun_target_center_timers.has(other):
+				_sun_target_center_timers[other] = 0.0
+			_sun_target_center_timers[other] += delta
+			if _sun_target_center_timers[other] >= 1.5:
+				_trigger_corona_burst(other, delta)
+				_sun_target_center_timers[other] = -2.0 # Internal cooldown for burst
+		
+		if other.is_justice_type:
+			var damage_ratio: float = other.get_justice_damage_multiplier(global_position, sun_aura_radius * 0.22)
+			damage = other.apply_justice_guard_damage(global_position, damage, self, 0.0, damage_ratio, 0.42, 0.0, false)
+		other.take_damage(damage, self)
+		
+		if distance > 0.1:
+			var pull_dir: Vector2 = (global_position - other.global_position).normalized()
+			var pull_force = 220.0 * strength
+			if has_sun_gravity_collapse:
+				pull_force *= 2.0 # Stronger constant pull if mutated
+			other.apply_central_force(pull_dir * pull_force)
+			var drag: float = 1.0 - clampf((0.14 + strength * 0.22) * delta * 4.0, 0.0, 0.4)
+			other.linear_velocity *= drag
+
+func _trigger_sun_gravity_pulse() -> void:
+	_flash_hit()
+	for other in _get_living_enemy_balls():
+		var dist = global_position.distance_to(other.global_position)
+		if dist < sun_aura_radius * 1.6:
+			var dir = (global_position - other.global_position).normalized()
+			var strength = 1.0 - (dist / (sun_aura_radius * 1.6))
+			other.apply_central_impulse(dir * 1100.0 * strength)
+
+func _trigger_corona_burst(target: Ball, delta: float) -> void:
+	target.take_damage(35.0, self) # Huge burst damage
+	_flash_hit()
+	queue_redraw()
+	for spawnling in _get_enemy_empress_spawnlings():
+		var distance: float = global_position.distance_to(spawnling.global_position)
+		var radius_with_body: float = sun_aura_radius + spawnling.ball_radius
+		if distance > radius_with_body:
+			continue
+		var strength: float = 1.0 - (distance / radius_with_body)
+		var damage: float = sun_aura_damage_per_second * (0.55 + strength * 1.1) * sun_core_multiplier * delta
+		spawnling.take_damage(damage, self)
+
+func _update_gutted(delta: float) -> void:
+	if gutted_stacks <= 0 or gutted_timer <= 0.0 or is_dead:
+		if gutted_timer <= 0.0:
+			gutted_stacks = 0
+			gutted_base_bleed_per_second = 0.0
+			gutted_speed_bleed_per_second = 0.0
+		return
+	gutted_timer = maxf(0.0, gutted_timer - delta)
+	var speed_ratio: float = 0.0
+	if max_speed > 0.0:
+		speed_ratio = clampf(linear_velocity.length() / max_speed, 0.0, 1.8)
+	var bleed_damage: float = float(gutted_stacks) * (gutted_base_bleed_per_second + gutted_speed_bleed_per_second * speed_ratio) * delta
+	if bleed_damage > 0.0:
+		_take_silent_damage(bleed_damage)
+	if gutted_timer <= 0.0:
+		gutted_stacks = 0
+		gutted_base_bleed_per_second = 0.0
+		gutted_speed_bleed_per_second = 0.0
+
+func _update_justice_state(delta: float) -> void:
+	_justice_counter_cooldown = maxf(0.0, _justice_counter_cooldown - delta)
+	_justice_block_flash_timer = maxf(0.0, _justice_block_flash_timer - delta)
+	if _justice_counter_timer <= 0.0:
+		_justice_guard_energy = maxf(0.0, _justice_guard_energy - justice_guard_energy_decay * delta)
+	var target_angle: float = _get_justice_guard_target_angle()
+	_justice_shield_angle = lerp_angle(_justice_shield_angle, target_angle, minf(1.0, justice_shield_turn_speed * delta))
+	if _justice_counter_timer <= 0.0:
+		_justice_counter_swing_angle = _justice_shield_angle
+		return
+	if not _justice_counter_fired:
+		_fire_justice_counter_wave()
+		_justice_counter_fired = true
+	_justice_counter_timer = maxf(0.0, _justice_counter_timer - delta)
+	var progress: float = 1.0
+	if justice_counter_duration > 0.0:
+		progress = 1.0 - (_justice_counter_timer / justice_counter_duration)
+	_justice_counter_swing_angle = lerp_angle(_justice_counter_start_angle, _justice_counter_end_angle, progress)
+
+func _apply_justice_counter_movement(delta: float) -> void:
+	var slash_dir: Vector2 = Vector2(cos(_justice_counter_swing_angle), sin(_justice_counter_swing_angle))
+	var desired_speed: float = clampf(linear_velocity.length(), maxf(120.0, min_speed * 0.68), maxf(220.0, max_speed * 0.78))
+	var desired_velocity: Vector2 = slash_dir * desired_speed
+	linear_velocity = linear_velocity.move_toward(desired_velocity, max_speed * 12.0 * delta)
+
+func _get_justice_guard_target_angle() -> float:
+	var best_angle: float = _justice_shield_angle
+	var best_score: float = -INF
+	for projectile_node in get_tree().get_nodes_in_group("projectiles"):
+		if not is_instance_valid(projectile_node):
+			continue
+		var projectile_position: Vector2 = projectile_node.global_position
+		var to_self: Vector2 = global_position - projectile_position
+		var to_projectile: Vector2 = projectile_position - global_position
+		var distance: float = to_self.length()
+		if distance > justice_counter_range * 1.7 or distance <= 0.001:
+			continue
+		var projectile_velocity: Vector2 = projectile_node.get("velocity")
+		if projectile_velocity.length_squared() <= 0.001:
+			continue
+		var incoming: float = projectile_velocity.normalized().dot(to_self.normalized())
+		if incoming < 0.2:
+			continue
+		# Face the projectile's current position, not the inbound vector,
+		# otherwise Justice can flip around and expose its back to shots.
+		var score: float = 1180.0 - distance + projectile_velocity.length() * 0.22 + incoming * 220.0
+		if score > best_score:
+			best_score = score
+			best_angle = to_projectile.angle()
+	for other in _get_living_enemy_balls():
+		var to_other: Vector2 = other.global_position - global_position
+		var distance: float = to_other.length()
+		if distance <= 0.001:
+			continue
+		var score: float = 480.0 - distance
+		if other.is_chariot_type and other.is_dashing:
+			score += 260.0
+		if other.is_death_type and other._death_state != DEATH_STATE_IDLE:
+			score += 180.0
+		score += minf(other.linear_velocity.length(), 900.0) * 0.08
+		if score > best_score:
+			best_score = score
+			best_angle = to_other.angle()
+	if best_score <= -INF and linear_velocity.length_squared() > 0.001:
+		return linear_velocity.angle()
+	return best_angle
+
+func try_justice_block_from_point(source_point: Vector2, amount: float, source_ball: Ball = null, impact_force: float = 0.0) -> bool:
+	return apply_justice_guard_damage(source_point, amount, source_ball, impact_force, 0.0, 1.35, 1.0, true) <= 0.001
+
+func _justice_is_source_in_guard_arc(source_point: Vector2) -> bool:
+	if not is_justice_type or is_dead:
+		return false
+	var to_source: Vector2 = source_point - global_position
+	if to_source.length_squared() <= 0.001:
+		return false
+	var source_angle: float = to_source.angle()
+	return abs(wrapf(source_angle - _justice_shield_angle, -PI, PI)) <= justice_shield_arc * 0.5
+
+func get_justice_damage_multiplier(source_point: Vector2, contact_radius: float = 0.0) -> float:
+	if not _justice_is_source_in_guard_arc(source_point):
+		return 1.0
+	var guard_dir: Vector2 = Vector2(cos(_justice_shield_angle), sin(_justice_shield_angle))
+	var shield_center: Vector2 = global_position + guard_dir * justice_shield_radius
+	var shield_contact_radius: float = maxf(ball_radius * 0.72, contact_radius + ball_radius * 0.22)
+	if shield_center.distance_to(source_point) <= shield_contact_radius:
+		return 0.35
+	return 0.58
+
+func apply_justice_guard_damage(source_point: Vector2, incoming_damage: float, source_ball: Ball = null, impact_force: float = 0.0, damage_ratio: float = 0.0, energy_scale: float = 1.0, rebound_scale: float = 1.0, full_charge_on_heavy: bool = true) -> float:
+	if not is_justice_type or is_dead or incoming_damage <= 0.0:
+		return incoming_damage
+	if not _justice_is_source_in_guard_arc(source_point):
+		return incoming_damage
+	var final_damage_ratio: float = clampf(damage_ratio, 0.0, 1.0)
+	if final_damage_ratio >= 0.999:
+		return incoming_damage
+	var source_angle: float = (source_point - global_position).angle()
+	_justice_block_flash_timer = maxf(_justice_block_flash_timer, 0.10)
+	_justice_block_flash_pos = global_position + Vector2(cos(source_angle), sin(source_angle)) * justice_shield_radius
+	var mitigated_damage: float = incoming_damage * (1.0 - final_damage_ratio)
+	var heavy_block: bool = incoming_damage >= justice_heavy_block_threshold or impact_force >= 520.0
+	var guard_gain: float = mitigated_damage * maxf(0.15, energy_scale) + impact_force / 220.0 * maxf(0.10, energy_scale)
+	if full_charge_on_heavy and heavy_block:
+		_justice_guard_energy = justice_guard_energy_needed
+	else:
+		_justice_guard_energy = minf(justice_guard_energy_needed, _justice_guard_energy + guard_gain)
+	if is_instance_valid(source_ball) and rebound_scale > 0.0:
+		var rebound_dir: Vector2 = (source_ball.global_position - global_position).normalized()
+		if rebound_dir.length_squared() > 0.001:
+			var rebound_force: float = maxf(justice_shield_pushback * rebound_scale, impact_force * 0.55 * rebound_scale)
+			source_ball.apply_central_impulse(rebound_dir * rebound_force)
+	_start_justice_counter(maxf(mitigated_damage, incoming_damage * 0.75) * maxf(0.35, energy_scale), source_angle)
+	queue_redraw()
+	return incoming_damage * final_damage_ratio
+
+func _start_justice_counter(blocked_amount: float, source_angle: float) -> void:
+	if _justice_counter_cooldown > 0.0:
+		return
+	if _justice_guard_energy < justice_guard_energy_needed:
+		return
+	_justice_counter_cooldown = justice_counter_cooldown_max
+	_justice_counter_timer = justice_counter_duration
+	_justice_counter_damage = justice_counter_base_damage + blocked_amount * justice_retribution_scale + _justice_guard_energy * 0.45
+	_justice_counter_start_angle = source_angle - justice_shield_arc * 0.56
+	_justice_counter_end_angle = source_angle + justice_shield_arc * 0.52
+	_justice_counter_swing_angle = source_angle
+	_justice_guard_energy = 0.0
+	_justice_counter_fired = false
+
+func _fire_justice_counter_wave() -> void:
+	if not is_instance_valid(get_parent()):
+		return
+		
+	if has_360_justice_counter:
+		# Omni-directional wave
+		for i in range(12):
+			var ang = float(i) / 12.0 * TAU
+			_spawn_justice_wave_at_angle(ang)
+	else:
+		_spawn_justice_wave_at_angle(_justice_counter_swing_angle)
+
+func _spawn_justice_wave_at_angle(angle: float) -> void:
+	var wave := Area2D.new()
+	wave.set_script(load(JUSTICE_WAVE_SCRIPT_PATH))
+	if wave == null:
+		return
+	var direction: Vector2 = Vector2(cos(angle), sin(angle))
+	wave.global_position = global_position + direction * (justice_shield_radius + ball_radius * 0.2)
+	wave.velocity = direction * 1380.0
+	wave.damage = _justice_counter_damage
+	wave.knockback = justice_counter_knockback
+	wave.max_distance = -1.0
+	wave.wave_radius = 22.0
+	wave.source_ball = self
+	get_parent().add_child(wave)
+
+func apply_gutted(stacks: int, duration: float, base_bleed: float, speed_bleed: float, max_stacks: int) -> void:
+	if is_dead or stacks <= 0:
+		return
+	gutted_stacks = mini(gutted_stacks + stacks, maxi(1, max_stacks))
+	gutted_timer = maxf(gutted_timer, duration)
+	gutted_base_bleed_per_second = maxf(gutted_base_bleed_per_second, base_bleed)
+	gutted_speed_bleed_per_second = maxf(gutted_speed_bleed_per_second, speed_bleed)
+	queue_redraw()
+
+func _update_death_state(delta: float) -> void:
+	match _death_state:
+		DEATH_STATE_IDLE:
+			_update_death_idle(delta)
+		DEATH_STATE_WINDUP:
+			_update_death_windup(delta)
+		DEATH_STATE_SLASH:
+			_update_death_slash(delta)
+		DEATH_STATE_RECOVER:
+			_update_death_recover(delta)
+
+func _get_death_state_speed_factor() -> float:
+	match _death_state:
+		DEATH_STATE_WINDUP:
+			return 0.46
+		DEATH_STATE_SLASH:
+			return 0.62
+		DEATH_STATE_RECOVER:
+			return 0.78
+		_:
+			return 1.0
+
+func _apply_death_state_movement(delta: float) -> void:
+	var speed_factor: float = _get_death_state_speed_factor()
+	var current_speed: float = linear_velocity.length()
+	var min_death_speed: float = maxf(110.0, min_speed * speed_factor)
+	var max_death_speed: float = maxf(min_death_speed, max_speed * speed_factor)
+	if current_speed <= 0.1:
+		var fallback_angle: float = _death_attack_angle
+		if _death_state == DEATH_STATE_IDLE:
+			fallback_angle = _death_scythe_angle
+		linear_velocity = Vector2(cos(fallback_angle), sin(fallback_angle)) * min_death_speed
+		return
+	var desired_speed: float = clampf(current_speed, min_death_speed, max_death_speed)
+	var desired_velocity: Vector2 = linear_velocity.normalized() * desired_speed
+	linear_velocity = linear_velocity.move_toward(desired_velocity, max_speed * 10.0 * delta)
+
+func _update_death_idle(delta: float) -> void:
+	var drift_angle: float = _death_scythe_angle
+	if linear_velocity.length_squared() > 0.001:
+		drift_angle = linear_velocity.angle()
+	_death_scythe_angle = lerp_angle(_death_scythe_angle, drift_angle, delta * 4.0)
+	_death_target = _find_death_target()
+	if not _is_death_target_alive(_death_target):
+		return
+	_death_attack_angle = (_death_target.global_position - global_position).angle()
+	_death_state = DEATH_STATE_WINDUP
+	_death_state_timer = death_windup_time
+	_death_slash_hit_targets.clear()
+	_death_shadow_hit_targets.clear()
+
+func _update_death_windup(delta: float) -> void:
+	if _is_death_target_alive(_death_target):
+		_death_attack_angle = (_death_target.global_position - global_position).angle()
+	_death_state_timer = maxf(0.0, _death_state_timer - delta)
+	_death_scythe_angle = lerp_angle(_death_scythe_angle, _death_attack_angle + PI * 0.92, delta * 12.0)
+	if _death_state_timer > 0.0:
+		return
+	_death_state = DEATH_STATE_SLASH
+	_death_state_timer = death_slash_duration
+	_death_slash_hit_targets.clear()
+	_death_shadow_hit_targets.clear()
+
+func _update_death_slash(delta: float) -> void:
+	_death_state_timer = maxf(0.0, _death_state_timer - delta)
+	var previous_angle: float = _death_scythe_angle
+	var progress: float = 1.0
+	if death_slash_duration > 0.0:
+		progress = 1.0 - (_death_state_timer / death_slash_duration)
+	var start_angle: float = _death_attack_angle + PI * 0.92
+	var end_angle: float = _death_attack_angle - PI * 0.34
+	_death_scythe_angle = lerp_angle(start_angle, end_angle, progress)
+	_check_death_slash_hits(previous_angle, _death_scythe_angle)
+	
+	# Shadow Slash mutation: second hit following the main scythe
+	if has_death_shadow_slash:
+		var shadow_progress = clampf(progress - 0.15, 0.0, 1.0)
+		if shadow_progress > 0.0:
+			var shadow_angle = lerp_angle(start_angle, end_angle, shadow_progress)
+			var shadow_prev = lerp_angle(start_angle, end_angle, clampf(progress - 0.15 - 0.02, 0.0, 1.0))
+			_check_death_slash_hits(shadow_prev, shadow_angle, true) # Third param for half damage?
+	if _death_state_timer > 0.0:
+		return
+	_death_state = DEATH_STATE_RECOVER
+	_death_state_timer = death_recover_time
+
+func _update_death_recover(delta: float) -> void:
+	_death_state_timer = maxf(0.0, _death_state_timer - delta)
+	_death_scythe_angle = lerp_angle(_death_scythe_angle, _death_attack_angle - PI * 0.10, delta * 8.0)
+	if _death_state_timer > 0.0:
+		return
+	_death_state = DEATH_STATE_IDLE
+	_death_target = null
+
+func _is_death_target_alive(target) -> bool:
+	if not is_instance_valid(target):
+		return false
+	if target is Ball:
+		return not target.is_dead
+	if target is EmpressSpawnling:
+		return not target.is_dead
+	return false
+
+func _find_death_target() -> Node2D:
+	var nearest: Node2D = null
+	var nearest_dist: float = death_detection_radius
+	for other in _get_living_enemy_balls():
+		var distance: float = global_position.distance_to(other.global_position)
+		if distance > death_detection_radius:
+			continue
+		if distance < nearest_dist:
+			nearest_dist = distance
+			nearest = other
+	for spawnling in _get_enemy_empress_spawnlings():
+		var distance: float = global_position.distance_to(spawnling.global_position)
+		if distance > death_detection_radius:
+			continue
+		if distance < nearest_dist:
+			nearest_dist = distance
+			nearest = spawnling
+	return nearest
+
+func _get_death_scythe_scale() -> float:
+	return maxf(0.08, death_scythe_length / DEATH_SCYTHE_REFERENCE_LENGTH)
+
+func _get_death_scythe_origin_local(angle: float = _death_scythe_angle) -> Vector2:
+	return Vector2(cos(angle), sin(angle)) * death_scythe_orbit
+
+func _get_death_scythe_rotation(angle: float = _death_scythe_angle) -> float:
+	return angle + DEATH_SCYTHE_TEXTURE_ROTATION_OFFSET
+
+func _get_death_scythe_local_point(point: Vector2, angle: float = _death_scythe_angle) -> Vector2:
+	var scale_value: float = _get_death_scythe_scale()
+	return _get_death_scythe_origin_local(angle) + point.rotated(_get_death_scythe_rotation(angle)) * scale_value
+
+func _get_death_blade_polygon_global(angle: float = _death_scythe_angle) -> PackedVector2Array:
+	var polygon: PackedVector2Array = PackedVector2Array()
+	for point in _death_scythe_blade_polygon_points:
+		polygon.append(global_position + _get_death_scythe_local_point(point, angle))
+	return polygon
+
+func _get_death_handle_polygon_global(angle: float = _death_scythe_angle) -> PackedVector2Array:
+	var polygon: PackedVector2Array = PackedVector2Array()
+	for point in _death_scythe_handle_polygon_points:
+		polygon.append(global_position + _get_death_scythe_local_point(point, angle))
+	return polygon
+
+func _circle_intersects_polygon(center: Vector2, radius: float, polygon: PackedVector2Array) -> bool:
+	if polygon.size() < 3:
+		return false
+	if Geometry2D.is_point_in_polygon(center, polygon):
+		return true
+	for point in polygon:
+		if point.distance_to(center) <= radius:
+			return true
+	for i in range(polygon.size()):
+		var seg_start: Vector2 = polygon[i]
+		var seg_end: Vector2 = polygon[(i + 1) % polygon.size()]
+		if _dist_to_segment(center, seg_start, seg_end) <= radius:
+			return true
+	return false
+
+func _circle_intersects_death_slash_band(center: Vector2, radius: float, sample_angle: float) -> bool:
+	var local_center: Vector2 = center - global_position
+	var distance: float = local_center.length()
+	if distance <= 0.001:
+		return true
+	var inner_sample: Vector2 = _get_death_scythe_local_point(Vector2(-300.0, -506.0), sample_angle)
+	var mid_sample: Vector2 = _get_death_scythe_local_point(Vector2(-520.0, -260.0), sample_angle)
+	var tip_sample: Vector2 = _get_death_scythe_local_point(DEATH_SCYTHE_BLADE_TIP_POINT, sample_angle)
+	var inner_radius: float = minf(inner_sample.length(), mid_sample.length()) - death_scythe_blade_radius * 1.25
+	var outer_radius: float = maxf(tip_sample.length(), mid_sample.length()) + death_scythe_blade_radius * 1.7
+	if distance < maxf(ball_radius * 0.35, inner_radius - radius):
+		return false
+	if distance > outer_radius + radius:
+		return false
+	var sweep_center_angle: float = mid_sample.angle()
+	var angle_padding: float = 0.34
+	angle_padding += asin(clampf((radius + death_scythe_blade_radius * 1.05) / maxf(distance, 1.0), 0.0, 1.0))
+	return abs(wrapf(local_center.angle() - sweep_center_angle, -PI, PI)) <= angle_padding
+
+func _circle_intersects_death_slash_sweep(center: Vector2, radius: float, previous_angle: float, current_angle: float) -> bool:
+	var local_center: Vector2 = center - global_position
+	var distance: float = local_center.length()
+	if distance <= 0.001:
+		return true
+	var inner_radius: float = maxf(ball_radius * 0.15, death_scythe_orbit + death_scythe_length * 0.10 - death_scythe_blade_radius * 2.2)
+	var outer_radius: float = death_scythe_orbit + death_scythe_length * 1.22 + death_scythe_blade_radius * 2.6
+	if distance < inner_radius - radius:
+		return false
+	if distance > outer_radius + radius:
+		return false
+	var target_angle: float = local_center.angle()
+	var angle_padding: float = 0.58
+	angle_padding += asin(clampf((radius + death_scythe_blade_radius * 1.35) / maxf(distance, 1.0), 0.0, 1.0))
+	var raw_sweep: float = wrapf(current_angle - previous_angle, -PI, PI)
+	var sample_count: int = maxi(2, int(ceil(abs(raw_sweep) / 0.10)))
+	for i in range(sample_count + 1):
+		var t: float = float(i) / float(sample_count)
+		var sample_angle: float = lerp_angle(previous_angle, current_angle, t)
+		if abs(wrapf(target_angle - sample_angle, -PI, PI)) <= angle_padding:
+			return true
+	return false
+
+func _circle_intersects_death_handle_sweep(center: Vector2, radius: float, previous_angle: float, current_angle: float) -> bool:
+	var raw_sweep: float = wrapf(current_angle - previous_angle, -PI, PI)
+	var sample_count: int = maxi(2, int(ceil(abs(raw_sweep) / 0.10)))
+	for i in range(sample_count + 1):
+		var t: float = float(i) / float(sample_count)
+		var sample_angle: float = lerp_angle(previous_angle, current_angle, t)
+		var handle_start: Vector2 = global_position + _get_death_scythe_local_point(Vector2(-214.0, -420.0), sample_angle)
+		var handle_end: Vector2 = global_position + _get_death_scythe_local_point(Vector2(252.0, 468.0), sample_angle)
+		if _dist_to_segment(center, handle_start, handle_end) <= radius + death_scythe_blade_radius * 0.72:
+			return true
+	return false
+
+func _check_death_slash_hits(previous_angle: float, current_angle: float, is_shadow: bool = false) -> void:
+	var raw_sweep: float = wrapf(current_angle - previous_angle, -PI, PI)
+	var sweep_angle: float = abs(raw_sweep)
+	var sample_count: int = maxi(1, int(ceil(sweep_angle / 0.12)))
+	var blade_polygons: Array = []
+	var handle_polygons: Array = []
+	var sample_angles: Array[float] = []
+	for i in range(sample_count + 1):
+		var t: float = float(i) / float(sample_count)
+		var sample_angle: float = lerp_angle(previous_angle, current_angle, t)
+		sample_angles.append(sample_angle)
+		blade_polygons.append(_get_death_blade_polygon_global(sample_angle))
+		handle_polygons.append(_get_death_handle_polygon_global(sample_angle))
+	for other in _get_living_enemy_balls():
+		if not is_shadow and other in _death_slash_hit_targets:
+			continue
+		if is_shadow and other in _death_shadow_hit_targets:
+			continue
+		var hit_ball: bool = false
+		for i in range(blade_polygons.size()):
+			var blade_polygon: PackedVector2Array = blade_polygons[i]
+			var handle_polygon: PackedVector2Array = handle_polygons[i]
+			var sample_angle: float = sample_angles[i]
+			if _circle_intersects_polygon(other.global_position, other.ball_radius, blade_polygon) or _circle_intersects_polygon(other.global_position, other.ball_radius, handle_polygon) or _circle_intersects_death_slash_band(other.global_position, other.ball_radius, sample_angle):
+				hit_ball = true
+				break
+		if not hit_ball and _circle_intersects_death_slash_sweep(other.global_position, other.ball_radius, previous_angle, current_angle):
+			hit_ball = true
+		if not hit_ball and _circle_intersects_death_handle_sweep(other.global_position, other.ball_radius, previous_angle, current_angle):
+			hit_ball = true
+		if not hit_ball:
+			continue
+		
+		if is_shadow:
+			_death_shadow_hit_targets[other] = true
+		else:
+			_death_slash_hit_targets[other] = true
+			
+		var slash_contact_point: Vector2 = global_position + _get_death_scythe_local_point(DEATH_SCYTHE_BLADE_TIP_POINT, current_angle)
+		var final_damage: float = death_slash_damage * (0.6 if is_shadow else 1.0)
+		var knockback_scale: float = 1.0
+		if other.is_justice_type:
+			final_damage = other.apply_justice_guard_damage(slash_contact_point, death_slash_damage, self, death_slash_knockback, 0.22, 1.85, 0.45, true)
+			knockback_scale = 0.42 if final_damage < death_slash_damage else 1.0
+		if not other.take_damage(final_damage, self):
+			continue
+		other.apply_gutted(1, death_gutted_duration, death_gutted_base_bleed_per_second, death_gutted_speed_bleed_per_second, death_gutted_max_stacks)
+		var push_dir: Vector2 = (other.global_position - global_position).normalized()
+		if push_dir.length_squared() <= 0.001:
+			push_dir = Vector2.RIGHT.rotated(randf() * TAU)
+		other.apply_central_impulse(push_dir * death_slash_knockback * knockback_scale)
+		_do_hitstop()
+	for spawnling in _get_enemy_empress_spawnlings():
+		if spawnling in _death_slash_hit_targets:
+			continue
+		var hit_spawnling: bool = false
+		for i in range(blade_polygons.size()):
+			var blade_polygon: PackedVector2Array = blade_polygons[i]
+			var handle_polygon: PackedVector2Array = handle_polygons[i]
+			var sample_angle: float = sample_angles[i]
+			if _circle_intersects_polygon(spawnling.global_position, spawnling.ball_radius, blade_polygon) or _circle_intersects_polygon(spawnling.global_position, spawnling.ball_radius, handle_polygon) or _circle_intersects_death_slash_band(spawnling.global_position, spawnling.ball_radius, sample_angle):
+				hit_spawnling = true
+				break
+		if not hit_spawnling and _circle_intersects_death_slash_sweep(spawnling.global_position, spawnling.ball_radius, previous_angle, current_angle):
+			hit_spawnling = true
+		if not hit_spawnling and _circle_intersects_death_handle_sweep(spawnling.global_position, spawnling.ball_radius, previous_angle, current_angle):
+			hit_spawnling = true
+		if not hit_spawnling:
+			continue
+		_death_slash_hit_targets[spawnling] = true
+		spawnling.take_damage(death_slash_damage, self)
+		_do_hitstop()
+
+func _update_empress_brood(delta: float) -> void:
+	_empress_spawn_timer = maxf(0.0, _empress_spawn_timer - delta)
+	if _count_empress_spawnlings() >= empress_spawn_max_count:
+		return
+	if _empress_spawn_timer > 0.0:
+		return
+	if not is_instance_valid(_find_nearest_enemy()):
+		return
+	_spawn_empress_spawnling()
+	_empress_spawn_timer = empress_spawn_cooldown_max
+
+func _spawn_empress_spawnling() -> void:
+	if not is_instance_valid(get_parent()):
+		return
+	var spawnling: EmpressSpawnling = EmpressSpawnling.new()
+	var launch_dir: Vector2 = Vector2.RIGHT.rotated(randf() * TAU)
+	spawnling.global_position = global_position + launch_dir * (ball_radius + empress_spawnling_radius + 8.0)
+	spawnling.source_ball = self
+	spawnling.target_ball = _find_nearest_enemy()
+	spawnling.max_hp = empress_spawnling_hp
+	spawnling.current_hp = empress_spawnling_hp
+	spawnling.move_speed = empress_spawnling_speed
+	spawnling.ball_radius = empress_spawnling_radius
+	spawnling.impact_damage = empress_spawnling_impact_damage
+	spawnling.attach_damage_per_second = empress_attach_damage_per_second
+	spawnling.attach_duration = empress_attach_duration
+	get_parent().add_child(spawnling)
+
+func _count_empress_spawnlings() -> int:
+	var count: int = 0
+	for spawnling_node in get_tree().get_nodes_in_group("empress_spawnlings"):
+		if not (spawnling_node is EmpressSpawnling):
+			continue
+		var spawnling: EmpressSpawnling = spawnling_node
+		if spawnling.is_dead or spawnling.source_ball != self:
+			continue
+		count += 1
+	return count
+
+func _clear_empress_spawnlings() -> void:
+	for spawnling_node in get_tree().get_nodes_in_group("empress_spawnlings"):
+		if not (spawnling_node is EmpressSpawnling):
+			continue
+		var spawnling: EmpressSpawnling = spawnling_node
+		if spawnling.source_ball == self:
+			spawnling.queue_free()
+
+func _spawn_hanged_thread(anchor_pos: Vector2) -> void:
+	_hanged_thread_spawn_cooldown = hanged_thread_spawn_cooldown_max
+	_hanged_thread_anchors.append(anchor_pos)
+	_hanged_thread_ttls.append(hanged_thread_duration)
+	while _hanged_thread_anchors.size() > hanged_thread_max_count:
+		_hanged_thread_anchors.remove_at(0)
+		_hanged_thread_ttls.remove_at(0)
+	queue_redraw()
+
+func _update_hanged_threads(delta: float) -> void:
+	_tick_hanged_thread_hit_timers(delta)
+	_check_hanged_thread_hits(delta)
+
+func _tick_hanged_thread_hit_timers(delta: float) -> void:
+	var expired: Array[Ball] = []
+	for target in _hanged_thread_hit_timers.keys():
+		if not is_instance_valid(target):
+			expired.append(target)
+			continue
+		_hanged_thread_hit_timers[target] -= delta
+		if _hanged_thread_hit_timers[target] <= 0.0:
+			expired.append(target)
+	for target in expired:
+		_hanged_thread_hit_timers.erase(target)
+
+func _check_hanged_thread_hits(delta: float) -> void:
+	if _hanged_thread_anchors.is_empty():
+		return
+	for other in _get_living_enemy_balls():
+		var touched_count: int = 0
+		var first_hit_result = null
+		for anchor_pos in _hanged_thread_anchors:
+			var result: Array = _dist_to_segment_with_closest(other.global_position, anchor_pos, global_position)
+			var dist: float = result[0]
+			if dist > other.ball_radius + hanged_thread_radius:
+				continue
+			touched_count += 1
+			if first_hit_result == null:
+				first_hit_result = result
+		
+		if touched_count == 0:
+			continue
+			
+		if not (other in _hanged_thread_hit_timers):
+			_hanged_thread_hit_timers[other] = hanged_thread_target_cooldown
+			var damage: float = hanged_thread_damage
+			if has_hanged_fate_noose and touched_count >= 2:
+				damage *= 2.5 # Heavy damage for fate noose
+				other.apply_root(0.8) # 0.8s root
+				
+			if other.is_justice_type:
+				var damage_ratio: float = other.get_justice_damage_multiplier(first_hit_result[1], hanged_thread_radius)
+				damage = other.apply_justice_guard_damage(first_hit_result[1], damage, self, 0.0, damage_ratio, 0.55, 0.0, false)
+			other.take_damage(damage, self)
+			
+		var drag: float = 1.0 - clampf(hanged_thread_slow * delta * 4.0, 0.0, 0.4)
+		if has_hanged_fate_noose and touched_count >= 2:
+			drag = 0.8 # Stronger drag if multiple threads hit
+		other.linear_velocity *= drag
+
+func _update_moon_afterimages(delta: float) -> void:
+	_tick_moon_afterimage_timers(delta)
+	_tick_moon_afterimage_hit_timers(delta)
+	if not _moon_afterimage_anchor_initialized:
+		_moon_afterimage_anchor_initialized = true
+		_moon_afterimage_anchor = global_position
+	var speed: float = linear_velocity.length()
+	if root_timer > 0.0 or speed < moon_afterimage_min_speed:
+		_moon_afterimage_anchor = global_position
+		_check_moon_afterimage_hits()
+		return
+	var offset: Vector2 = global_position - _moon_afterimage_anchor
+	var distance: float = offset.length()
+	if distance >= moon_afterimage_spacing:
+		var dir: Vector2 = offset / distance
+		while distance >= moon_afterimage_spacing:
+			_moon_afterimage_anchor += dir * moon_afterimage_spacing
+			_spawn_moon_afterimage(_moon_afterimage_anchor)
+			offset = global_position - _moon_afterimage_anchor
+			distance = offset.length()
+	_check_moon_afterimage_hits()
+
+func _spawn_moon_afterimage(pos: Vector2) -> void:
+	_moon_afterimage_positions.append(pos)
+	_moon_afterimage_ttls.append(moon_afterimage_duration)
+	while _moon_afterimage_positions.size() > moon_afterimage_max_count:
+		_moon_afterimage_positions.remove_at(0)
+		_moon_afterimage_ttls.remove_at(0)
+
+func _tick_moon_afterimage_timers(delta: float) -> void:
+	for i in range(_moon_afterimage_ttls.size() - 1, -1, -1):
+		_moon_afterimage_ttls[i] = maxf(0.0, _moon_afterimage_ttls[i] - delta)
+		if _moon_afterimage_ttls[i] <= 0.0:
+			_moon_afterimage_positions.remove_at(i)
+			_moon_afterimage_ttls.remove_at(i)
+
+func _tick_moon_afterimage_hit_timers(delta: float) -> void:
+	var expired: Array = []
+	for target in _moon_afterimage_hit_timers.keys():
+		if not is_instance_valid(target):
+			expired.append(target)
+			continue
+		_moon_afterimage_hit_timers[target] -= delta
+		if _moon_afterimage_hit_timers[target] <= 0.0:
+			expired.append(target)
+	for target in expired:
+		_moon_afterimage_hit_timers.erase(target)
+
+func _check_moon_afterimage_hits() -> void:
+	if _moon_afterimage_positions.is_empty():
+		return
+	for other in _get_living_enemy_balls():
+		if other in _moon_afterimage_hit_timers:
+			continue
+		
+		var overlap_indices: Array[int] = []
+		var current_radius = moon_afterimage_radius * (2.2 if has_moon_lunar_eclipse else 1.0)
+		
+		for i in range(_moon_afterimage_positions.size() - 1, -1, -1):
+			var afterimage_pos: Vector2 = _moon_afterimage_positions[i]
+			var distance: float = afterimage_pos.distance_to(other.global_position)
+			if distance > other.ball_radius + current_radius:
+				continue
+			overlap_indices.append(i)
+			if not has_moon_lunar_eclipse:
+				break
+				
+		if overlap_indices.is_empty():
+			continue
+			
+		_moon_afterimage_hit_timers[other] = moon_afterimage_target_cooldown
+		var damage: float = moon_afterimage_damage
+		var root_dur: float = moon_afterimage_root_duration
+		
+		if has_moon_lunar_eclipse:
+			# Stacking damage and root: every extra overlap adds 75% power
+			var mult = 1.0 + (overlap_indices.size() - 1) * 0.75
+			damage *= mult
+			root_dur *= mult
+			
+		if other.is_justice_type:
+			var first_hit_pos = _moon_afterimage_positions[overlap_indices[0]]
+			var damage_ratio: float = other.get_justice_damage_multiplier(first_hit_pos, current_radius)
+			damage = other.apply_justice_guard_damage(first_hit_pos, damage, self, 0.0, damage_ratio, 0.72, 0.0, false)
+		
+		other.take_damage(damage, self)
+		other.apply_root(root_dur)
+		
+		# Consume used afterimages
+		for idx in overlap_indices:
+			_moon_afterimage_positions.remove_at(idx)
+			_moon_afterimage_ttls.remove_at(idx)
+		queue_redraw()
+		break # One enemy hit per frame to be safe
+
+	# Spawnlings
+	for spawnling in _get_enemy_empress_spawnlings():
+		if spawnling in _moon_afterimage_hit_timers:
+			continue
+		var current_radius = moon_afterimage_radius * (2.2 if has_moon_lunar_eclipse else 1.0)
+		for i in range(_moon_afterimage_positions.size() - 1, -1, -1):
+			var afterimage_pos: Vector2 = _moon_afterimage_positions[i]
+			var distance: float = afterimage_pos.distance_to(spawnling.global_position)
+			if distance > spawnling.ball_radius + current_radius:
+				continue
+			_moon_afterimage_hit_timers[spawnling] = moon_afterimage_target_cooldown
+			spawnling.take_damage(moon_afterimage_damage, self)
+			_moon_afterimage_positions.remove_at(i)
+			_moon_afterimage_ttls.remove_at(i)
+			queue_redraw()
+			break
+
+func _check_laser_damage() -> void:
+	var other_balls = get_tree().get_nodes_in_group("balls")
+	for other in other_balls:
+		if not (other is Ball) or not is_hostile_to_ball(other) or other.is_dead:
+			continue
+		
+		# Check each laser segment
+		for i in range(laser_points.size() - 1):
+			var p1: Vector2 = laser_points[i]
+			var p2: Vector2 = laser_points[i + 1]
+			var lane_points: Array[Array] = [[p1, p2]]
+			var prism_multiplier: float = 1.0
+			var hit_radius_bonus: float = 0.0
+			var impact_force: float = 60.0
+			if has_magician_prism_lattice:
+				var segment: Vector2 = p2 - p1
+				if segment.length_squared() > 0.001:
+					var normal: Vector2 = Vector2(-segment.y, segment.x).normalized()
+					var prism_offset: float = 22.0
+					lane_points.append([p1 + normal * prism_offset, p2 + normal * prism_offset])
+					lane_points.append([p1 - normal * prism_offset, p2 - normal * prism_offset])
+				prism_multiplier = 1.8
+				hit_radius_bonus = 16.0
+				impact_force = 180.0
+			for lane in lane_points:
+				var result: Array = _dist_to_segment_with_closest(other.global_position, lane[0], lane[1])
+				var dist: float = result[0]
+				var closest_point: Vector2 = result[1]
+				if dist < other.ball_radius + hit_radius_bonus:
+					var damage_amount: float = laser_damage * prism_multiplier
+					if other.try_justice_block_from_point(closest_point, damage_amount, self, impact_force):
+						break
+					if not other.take_damage(damage_amount, self):
+						break
+					var push_dir = (other.global_position - closest_point).normalized()
+					if push_dir.length_squared() <= 0.001:
+						push_dir = Vector2.RIGHT.rotated(randf() * TAU)
+					other.apply_central_impulse(push_dir * (18.0 if not has_magician_prism_lattice else 260.0))
+					if has_magician_prism_lattice and not _laser_prism_root_timers.has(other):
+						other.apply_root(laser_prism_root_duration)
+						_laser_prism_root_timers[other] = laser_prism_root_cooldown
+					break
+			if has_magician_prism_lattice and _laser_prism_root_timers.has(other):
+				break
+	for spawnling in _get_enemy_empress_spawnlings():
+		for i in range(laser_points.size() - 1):
+			var p1: Vector2 = laser_points[i]
+			var p2: Vector2 = laser_points[i + 1]
+			var result: Array = _dist_to_segment_with_closest(spawnling.global_position, p1, p2)
+			var dist: float = result[0]
+			var prism_bonus: float = 16.0 if has_magician_prism_lattice else 0.0
+			if dist < spawnling.ball_radius + prism_bonus:
+				spawnling.take_damage(laser_damage * (16.0 if not has_magician_prism_lattice else 30.0), self)
+				break
+
+func _dist_to_segment_with_closest(p: Vector2, a: Vector2, b: Vector2) -> Array:
+	var ab = b - a
+	var ap = p - a
+	var t = ap.dot(ab) / ab.length_squared()
+	t = clamp(t, 0, 1)
+	var closest_point = a + ab * t
+	return [p.distance_to(closest_point), closest_point]
+
+func _tick_laser_prism_root_timers(delta: float) -> void:
+	var expired: Array = []
+	for target in _laser_prism_root_timers.keys():
+		if not is_instance_valid(target):
+			expired.append(target)
+			continue
+		_laser_prism_root_timers[target] = float(_laser_prism_root_timers[target]) - delta
+		if float(_laser_prism_root_timers[target]) <= 0.0:
+			expired.append(target)
+	for target in expired:
+		_laser_prism_root_timers.erase(target)
+
+func _get_surface_anchor_point(body: Node) -> Vector2:
+	if body != null and body.has_method("get_closest_point"):
+		return body.call("get_closest_point", global_position)
+	var wall_dir: Vector2 = Vector2.ZERO
+	if linear_velocity.length_squared() > 0.001:
+		wall_dir = -linear_velocity.normalized()
+	return global_position + wall_dir * (ball_radius + 8.0)
+
+func _dist_to_segment(p: Vector2, a: Vector2, b: Vector2) -> float:
+	return _dist_to_segment_with_closest(p, a, b)[0]
+
+func _draw() -> void:
+	if is_dead:
+		return
+		
+	if not _titan_slam_rings.is_empty():
+		for ring in _titan_slam_rings:
+			var life_ratio := 1.0
+			var duration := maxf(0.001, float(ring.get("duration", 0.24)))
+			life_ratio = clampf(float(ring.get("ttl", 0.0)) / duration, 0.0, 1.0)
+			var progress := 1.0 - life_ratio
+			var ring_pos: Vector2 = Vector2(ring.get("pos", global_position)) - global_position
+			var ring_radius := float(ring.get("radius", 180.0)) * (0.35 + progress * 0.65)
+			var alpha := life_ratio * 0.78
+			draw_circle(ring_pos, ring_radius * 0.44, Color(1.0, 0.84, 0.34, alpha * 0.14))
+			draw_arc(ring_pos, ring_radius, 0.0, TAU, 42, Color(1.0, 0.88, 0.56, alpha), 6.0 - progress * 2.5, true)
+			draw_arc(ring_pos, maxf(ring_radius - 18.0, 10.0), 0.0, TAU, 36, Color(1.0, 1.0, 0.92, alpha * 0.55), 3.0, true)
+
+	# Mutation visuals
+	if _phase_shift_timer > 0.0:
+		# Draw ghost effect
+		draw_circle(Vector2.ZERO, ball_radius * 1.2, Color(0.6, 0.8, 1.0, 0.3))
+		
+	if _overcharge_shield_active:
+		# Draw bubble shield
+		draw_arc(Vector2.ZERO, ball_radius * 1.3, 0, TAU, 32, Color(0.4, 1.0, 1.0, 0.6), 4.0, true)
+
+	if not _dash_fire_trail.is_empty():
+		_draw_fire_trail()
+		
+	if is_sun_type:
+		draw_circle(Vector2.ZERO, sun_aura_radius, Color(1.0, 0.76, 0.18, 0.07))
+		draw_arc(Vector2.ZERO, sun_aura_radius, 0.0, TAU, 64, Color(1.0, 0.86, 0.38, 0.48), 3.0, true)
+		draw_arc(Vector2.ZERO, sun_aura_radius * 0.68, 0.0, TAU, 48, Color(1.0, 0.9, 0.5, 0.30), 2.0, true)
+		draw_circle(Vector2.ZERO, sun_aura_radius * 0.34, Color(1.0, 0.92, 0.58, 0.10))
+
+	if is_hanged_man_type:
+		for i in range(_hanged_thread_anchors.size()):
+			var ttl_ratio: float = 0.0
+			if i < _hanged_thread_ttls.size() and hanged_thread_duration > 0.0:
+				ttl_ratio = clampf(_hanged_thread_ttls[i] / hanged_thread_duration, 0.0, 1.0)
+			var local_anchor: Vector2 = _hanged_thread_anchors[i] - global_position
+			var alpha: float = 0.16 + ttl_ratio * 0.42
+			draw_line(local_anchor, Vector2.ZERO, Color(0.70, 0.62, 0.86, alpha), hanged_thread_radius * 0.9)
+			draw_line(local_anchor, Vector2.ZERO, Color(0.94, 0.9, 1.0, alpha * 0.28), hanged_thread_radius * 1.8)
+			draw_circle(local_anchor, hanged_thread_radius * 0.55, Color(0.84, 0.78, 0.96, alpha * 0.9))
+
+	if is_moon_type:
+		for i in range(_moon_afterimage_positions.size()):
+			var ttl_ratio: float = 0.0
+			if i < _moon_afterimage_ttls.size() and moon_afterimage_duration > 0.0:
+				ttl_ratio = clampf(_moon_afterimage_ttls[i] / moon_afterimage_duration, 0.0, 1.0)
+			var age_factor: float = float(i + 1) / float(maxi(1, _moon_afterimage_positions.size()))
+			var alpha: float = (0.08 + ttl_ratio * 0.18) * age_factor
+			var local_pos: Vector2 = _moon_afterimage_positions[i] - global_position
+			var current_radius = moon_afterimage_radius * (2.2 if has_moon_lunar_eclipse else 1.0)
+			draw_circle(local_pos, current_radius, Color(0.74, 0.76, 1.0, alpha))
+			draw_circle(local_pos, current_radius * 0.62, Color(0.92, 0.94, 1.0, alpha * 0.65))
+			draw_arc(local_pos, current_radius, 0.0, TAU, 32, Color(0.88, 0.9, 1.0, alpha * 1.35), 2.0, true)
+
+	if is_empress_type:
+		var brood_count: int = _count_empress_spawnlings()
+		var pips: int = mini(brood_count, 6)
+		for i in range(pips):
+			var angle: float = weapon_angle + TAU * float(i) / float(maxi(1, pips))
+			var pip_pos: Vector2 = Vector2(cos(angle), sin(angle)) * (ball_radius + 12.0)
+			draw_circle(pip_pos, 5.0, Color(0.92, 0.82, 0.42, 0.9))
+			draw_circle(pip_pos, 2.2, Color(1.0, 0.94, 0.72, 0.95))
+
+	if is_death_type:
+		_draw_death_scythe()
+	if is_strength_type:
+		_draw_axe()
+	if is_hermit_type:
+		_draw_hermit_gaze()
+	if is_justice_type:
+		_draw_justice_guard()
+
+	if is_priestess_type:
+		for sigil_pos in _get_priestess_sigil_positions_global():
+			var local_pos: Vector2 = sigil_pos - global_position
+			draw_circle(local_pos, sigil_radius, Color(0.86, 0.92, 1.0, 0.9))
+			draw_arc(local_pos, sigil_radius + 2.0, 0.0, TAU, 18, Color(0.62, 0.76, 1.0, 0.75), 2.0, true)
+
+	if is_laser_type and laser_points.size() >= 2:
+		for i in range(laser_points.size() - 1):
+			var p1 = laser_points[i] - global_position
+			var p2 = laser_points[i+1] - global_position
+			draw_line(p1, p2, laser_color, 4.0)
+			# Outer glow
+			draw_line(p1, p2, Color(laser_color.r, laser_color.g, laser_color.b, 0.3), 10.0)
+			if has_magician_prism_lattice:
+				var segment: Vector2 = p2 - p1
+				if segment.length_squared() > 0.001:
+					var normal: Vector2 = Vector2(-segment.y, segment.x).normalized()
+					var prism_offset: float = 22.0
+					draw_line(p1 + normal * prism_offset, p2 + normal * prism_offset, Color(1.0, 0.58, 0.96, 0.72), 3.0)
+					draw_line(p1 - normal * prism_offset, p2 - normal * prism_offset, Color(0.55, 0.95, 1.0, 0.72), 3.0)
+					draw_line(p1, p2, Color(1.0, 0.92, 1.0, 0.4), 14.0)
+	
+	if is_vampire_type and grabbed_victim:
+		# Draw a blood-red pulse aura when grabbing
+		var pulse = (sin(Time.get_ticks_msec() * 0.01) * 0.5 + 0.5)
+		draw_circle(Vector2.ZERO, ball_radius * (1.2 + pulse * 0.2), Color(0.8, 0, 0, 0.3))
+	
+	if is_chariot_type:
+		# Cooldown bar
+		var bar_width = 60.0
+		var bar_height = 6.0
+		var bar_pos = Vector2(-bar_width/2.0, -ball_radius - 20.0)
+		
+		# Background
+		draw_rect(Rect2(bar_pos, Vector2(bar_width, bar_height)), Color(0.2, 0.2, 0.2, 0.8))
+		
+		# Progress
+		var progress = 1.0 - clamp(_dash_timer / dash_cooldown, 0, 1)
+		if _dash_prepare_timer > 0:
+			# Charging color
+			draw_rect(Rect2(bar_pos, Vector2(bar_width * (1.0 - _dash_prepare_timer/dash_prepare_time), bar_height)), Color.YELLOW)
+		elif progress < 1.0:
+			# Cooldown color
+			draw_rect(Rect2(bar_pos, Vector2(bar_width * progress, bar_height)), Color.GRAY)
+		else:
+			# Ready color
+			draw_rect(Rect2(bar_pos, Vector2(bar_width, bar_height)), Color.GREEN)
+			
+		if is_dashing:
+			# Dash trail/effect
+			draw_circle(Vector2.ZERO, ball_radius * 1.3, Color(1, 1, 1, 0.4))
+
+	if has_weapon:
+		for angle in _get_weapon_angles():
+			_draw_weapon(angle)
+	draw_circle(Vector2.ZERO, ball_radius, ball_color)
+	draw_arc(Vector2.ZERO, ball_radius, 0, TAU, 64, Color.WHITE, 3.0, true)
+	if gutted_stacks > 0:
+		var bleed_alpha: float = 0.28 + 0.14 * float(gutted_stacks)
+		draw_arc(Vector2.ZERO, ball_radius + 7.0, -PI * 0.65, PI * 0.55, 28, Color(0.96, 0.18, 0.22, minf(0.82, bleed_alpha)), 3.0, true)
+		for i in range(gutted_stacks):
+			var slash_angle: float = -0.7 + float(i) * 0.45
+			var slash_dir: Vector2 = Vector2(cos(slash_angle), sin(slash_angle))
+			var slash_center: Vector2 = slash_dir * (ball_radius * 0.45)
+			var slash_normal: Vector2 = Vector2(-slash_dir.y, slash_dir.x)
+			draw_line(slash_center - slash_normal * 7.0, slash_center + slash_normal * 7.0, Color(1.0, 0.36, 0.32, 0.9), 2.0)
+	if _parry_flash_timer > 0.0:
+		var alpha = _parry_flash_timer / 0.15
+		var flash_local = _parry_flash_pos - global_position
+		draw_circle(flash_local, 12.0 * alpha, Color(1, 1, 0.5, alpha))
+		draw_circle(flash_local, 6.0 * alpha, Color(1, 1, 1, alpha))
+
+func _draw_weapon(angle: float) -> void:
+	match weapon_type:
+		"sword":
+			_draw_sword(angle)
+		"spear":
+			_draw_spear(angle)
+		"hammer":
+			_draw_hammer(angle)
+		"dagger":
+			_draw_dagger(angle)
+		"greatsword":
+			_draw_greatsword(angle)
+		"flail":
+			_draw_flail(angle)
+
+func _draw_sword(angle: float) -> void:
+	var tip_pos = _get_weapon_direction(angle)
+	var sc = tip_pos * weapon_orbit
+	var sd = tip_pos
+	var sp = Vector2(-sd.y, sd.x)
+	var hw = weapon_width / 2.0
+	# Blade
+	var pts = PackedVector2Array([
+		sc - sp * hw, sc + sp * hw,
+		sc + sd * weapon_length + sp * hw,
+		sc + sd * (weapon_length + 8),
+		sc + sd * weapon_length - sp * hw,
+	])
+	draw_polygon(pts, _mono_colors(weapon_color, 5))
+	_draw_outline(pts)
+	# Guard
+	var gw = weapon_width
+	var gp = PackedVector2Array([
+		sc - sp * gw - sd * 3, sc + sp * gw - sd * 3,
+		sc + sp * gw + sd * 3, sc - sp * gw + sd * 3,
+	])
+	draw_polygon(gp, _mono_colors(Color.DARK_GOLDENROD, 4))
+	# Handle
+	draw_line(sc - sd * 4, sc - sd * 20, Color.SADDLE_BROWN, weapon_width * 0.5)
+
+func _draw_spear(angle: float) -> void:
+	var tip_pos = _get_weapon_direction(angle)
+	var sc = tip_pos * weapon_orbit
+	var sd = tip_pos
+	var sp = Vector2(-sd.y, sd.x)
+	# Long thin shaft
+	draw_line(sc - sd * 10, sc + sd * weapon_length, Color.SADDLE_BROWN, 4.0)
+	# Spearhead (triangle)
+	var hw = weapon_width * 0.6
+	var head_base = sc + sd * (weapon_length - 12)
+	var head_tip = sc + sd * (weapon_length + 10)
+	var head_pts = PackedVector2Array([
+		head_base - sp * hw, head_base + sp * hw, head_tip,
+	])
+	draw_polygon(head_pts, _mono_colors(weapon_color, 3))
+	_draw_outline(head_pts)
+
+func _draw_hammer(angle: float) -> void:
+	var tip_pos = _get_weapon_direction(angle)
+	var sc = tip_pos * weapon_orbit
+	var sd = tip_pos
+	var sp = Vector2(-sd.y, sd.x)
+	# Handle
+	draw_line(sc - sd * 5, sc + sd * (weapon_length - 15), Color.SADDLE_BROWN, 5.0)
+	# Hammer head (wide rectangle at the end)
+	var hw = weapon_width * 1.2
+	var hstart = sc + sd * (weapon_length - 18)
+	var hend = sc + sd * weapon_length
+	var hp2 = PackedVector2Array([
+		hstart - sp * hw, hstart + sp * hw,
+		hend + sp * hw, hend - sp * hw,
+	])
+	draw_polygon(hp2, _mono_colors(weapon_color, 4))
+	_draw_outline(hp2)
+
+func _draw_dagger(angle: float) -> void:
+	var tip_pos = _get_weapon_direction(angle)
+	var sc = tip_pos * weapon_orbit
+	var sd = tip_pos
+	var sp = Vector2(-sd.y, sd.x)
+	var hw = weapon_width / 2.0
+	# Short blade
+	var pts = PackedVector2Array([
+		sc - sp * hw, sc + sp * hw,
+		sc + sd * weapon_length + sp * (hw * 0.3),
+		sc + sd * (weapon_length + 5),
+		sc + sd * weapon_length - sp * (hw * 0.3),
+	])
+	draw_polygon(pts, _mono_colors(weapon_color, 5))
+	_draw_outline(pts)
+	# Small guard
+	draw_line(sc - sp * weapon_width * 0.7, sc + sp * weapon_width * 0.7, Color.DARK_GOLDENROD, 3.0)
+	# Handle
+	draw_line(sc - sd * 2, sc - sd * 12, Color.SADDLE_BROWN, weapon_width * 0.4)
+
+func _draw_greatsword(angle: float) -> void:
+	var tip_pos = _get_weapon_direction(angle)
+	var sc = tip_pos * weapon_orbit
+	var sd = tip_pos
+	var sp = Vector2(-sd.y, sd.x)
+	var hw = weapon_width / 2.0
+	# Wide blade that tapers
+	var pts = PackedVector2Array([
+		sc - sp * hw * 1.3, sc + sp * hw * 1.3,
+		sc + sd * weapon_length * 0.7 + sp * hw * 1.1,
+		sc + sd * weapon_length + sp * hw * 0.4,
+		sc + sd * (weapon_length + 10),
+		sc + sd * weapon_length - sp * hw * 0.4,
+		sc + sd * weapon_length * 0.7 - sp * hw * 1.1,
+	])
+	draw_polygon(pts, _mono_colors(weapon_color, 7))
+	_draw_outline(pts)
+	# Big guard
+	var gw = weapon_width * 1.4
+	draw_line(sc - sp * gw, sc + sp * gw, Color.DARK_GOLDENROD, 5.0)
+	# Long handle
+	draw_line(sc - sd * 4, sc - sd * 25, Color.SADDLE_BROWN, weapon_width * 0.5)
+
+func _draw_flail(angle: float) -> void:
+	var tip_pos = _get_weapon_direction(angle)
+	var sc = tip_pos * weapon_orbit
+	var sd = tip_pos
+	# Handle
+	draw_line(sc - sd * 5, sc + sd * (weapon_length * 0.5), Color.SADDLE_BROWN, 4.0)
+	# Chain (dashed)
+	var chain_start = sc + sd * (weapon_length * 0.5)
+	var chain_end = sc + sd * weapon_length
+	for i in range(4):
+		var t0 = float(i) / 4.0
+		var t1 = (float(i) + 0.5) / 4.0
+		var p0 = chain_start.lerp(chain_end, t0)
+		var p1 = chain_start.lerp(chain_end, t1)
+		draw_line(p0, p1, Color.GRAY, 2.0)
+	# Spiked ball at the end
+	var ball_pos = chain_end
+	draw_circle(ball_pos, weapon_width * 0.8, weapon_color)
+	draw_arc(ball_pos, weapon_width * 0.8, 0, TAU, 16, Color.WHITE, 2.0, true)
+	# Spikes
+	for i in range(6):
+		var spike_angle = float(i) / 6.0 * TAU + angle * 2
+		var spike_dir = Vector2(cos(spike_angle), sin(spike_angle))
+		draw_line(ball_pos + spike_dir * weapon_width * 0.6, ball_pos + spike_dir * weapon_width * 1.4, Color.WHITE, 2.0)
+
+func _draw_death_scythe() -> void:
+	if _death_scythe_texture == null:
+		return
+	var scythe_origin: Vector2 = _get_death_scythe_origin_local()
+	if _death_state == DEATH_STATE_SLASH:
+		var trail_radius: float = _get_death_scythe_local_point(DEATH_SCYTHE_BLADE_TIP_POINT).length()
+		draw_arc(Vector2.ZERO, trail_radius, _death_attack_angle - PI * 0.42, _death_scythe_angle, 28, Color(1.0, 0.62, 0.62, 0.34), death_scythe_blade_radius * 0.62, true)
+	draw_set_transform(scythe_origin, _get_death_scythe_rotation(), Vector2.ONE * _get_death_scythe_scale())
+	draw_texture(_death_scythe_texture, Vector2(-676.0, -688.0))
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	if _death_state == DEATH_STATE_WINDUP:
+		var direction: Vector2 = Vector2(cos(_death_attack_angle), sin(_death_attack_angle))
+		draw_circle(direction * (ball_radius * 1.08), ball_radius * 0.34, Color(1.0, 0.84, 0.84, 0.20))
+
+func _draw_axe() -> void:
+	var hp_ratio = clampf(current_hp / max_hp, 0.0, 1.0)
+	var berserk_factor = 1.0 - hp_ratio
+	
+	if _strength_axe_texture == null:
+		var tip_pos = Vector2(cos(_strength_axe_angle), sin(_strength_axe_angle))
+		var sc = tip_pos * (ball_radius + 6.0)
+		draw_line(Vector2.ZERO, sc + tip_pos * 28.0, Color.SADDLE_BROWN, 5.0)
+		draw_circle(sc + tip_pos * 28.0, 14.0, Color.GRAY)
+		return
+
+	# Keep the axe around death-scythe size instead of oversized full-screen sweeps.
+	var base_scale = 0.1
+	var axe_scale = base_scale * (1.0 + berserk_factor * 0.9)
+	
+	var tex_size = _strength_axe_texture.get_size()
+	var draw_size = tex_size * axe_scale
+	
+	# Rotation and position
+	# Axe texture typically points "up" (-Y) in assets. 
+	# We want it to point at _strength_axe_angle.
+	# Godot 0 angle is Right (+X).
+	draw_set_transform(Vector2.ZERO, _strength_axe_angle + PI/2.0, Vector2.ONE)
+	
+	var rect = Rect2(-draw_size.x / 2.0, -draw_size.y * 0.85, draw_size.x, draw_size.y)
+	
+	# Berserk effects: Red glow and darkening
+	if berserk_factor > 0.1:
+		# Inner glow
+		draw_texture_rect(_strength_axe_texture, rect, false, Color(1.5, 0.3, 0.3, 1.0))
+		# Outer pulse
+		if fmod(Time.get_ticks_msec() * 0.001, 0.5) < 0.25:
+			draw_texture_rect(_strength_axe_texture, rect.grow(5.0 * berserk_factor), false, Color(1.0, 0.0, 0.0, 0.2 * berserk_factor))
+	else:
+		draw_texture_rect(_strength_axe_texture, rect, false)
+	
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+func _draw_hermit_gaze() -> void:
+	var gaze_color := Color(0.48, 0.92, 0.70, 0.22)
+	var edge_color := Color(0.68, 1.0, 0.84, 0.38)
+	if _hermit_gaze_freeze_timer > 0.0:
+		gaze_color = Color(0.92, 0.16, 0.16, 0.28)
+		edge_color = Color(1.0, 0.40, 0.40, 0.54)
+	var sector_points := PackedVector2Array([Vector2.ZERO])
+	var start_angle := _hermit_gaze_angle - hermit_gaze_arc * 0.5
+	var end_angle := _hermit_gaze_angle + hermit_gaze_arc * 0.5
+	var steps := 20
+	for i in range(steps + 1):
+		var t := float(i) / float(steps)
+		var angle := lerpf(start_angle, end_angle, t)
+		sector_points.append(Vector2(cos(angle), sin(angle)) * hermit_gaze_range)
+	draw_polygon(sector_points, _mono_colors(gaze_color, sector_points.size()))
+	draw_arc(Vector2.ZERO, hermit_gaze_range, start_angle, end_angle, steps, edge_color, 3.0, true)
+	draw_line(Vector2.ZERO, Vector2(cos(start_angle), sin(start_angle)) * hermit_gaze_range, edge_color, 2.0)
+	draw_line(Vector2.ZERO, Vector2(cos(end_angle), sin(end_angle)) * hermit_gaze_range, edge_color, 2.0)
+	if _hermit_gaze_freeze_timer > 0.0:
+		for target in _hermit_captured_targets:
+			if not _is_hermit_target_valid(target):
+				continue
+			var target_local: Vector2 = target.global_position - global_position
+			for i in range(6):
+				var ash_angle := float(i) * TAU / 6.0 + Time.get_ticks_msec() * 0.002
+				var ash_offset := Vector2(cos(ash_angle), sin(ash_angle)) * (18.0 + float(i % 2) * 7.0)
+				draw_circle(target_local + ash_offset, 5.0 + float(i % 3), Color(0.08, 0.08, 0.08, 0.55))
+			draw_circle(target_local, _get_hermit_target_radius(target) * 0.9, Color(0.16, 0.0, 0.0, 0.12))
+
+func _draw_justice_guard() -> void:
+	var charge_ratio: float = 0.0
+	if justice_guard_energy_needed > 0.0:
+		charge_ratio = clampf(_justice_guard_energy / justice_guard_energy_needed, 0.0, 1.0)
+	var shield_color: Color = Color(0.66, 0.78, 1.0, 0.34 + charge_ratio * 0.34)
+	if _justice_counter_timer > 0.0:
+		shield_color = Color(1.0, 0.94, 0.70, 0.65)
+	var shield_start: float = _justice_shield_angle - justice_shield_arc * 0.5
+	var shield_end: float = _justice_shield_angle + justice_shield_arc * 0.5
+	draw_arc(Vector2.ZERO, justice_shield_radius, shield_start, shield_end, 22, shield_color, 10.0, true)
+	draw_arc(Vector2.ZERO, justice_shield_radius + 4.0, shield_start, shield_end, 22, Color(1.0, 1.0, 1.0, 0.22 + charge_ratio * 0.20), 2.0, true)
+	var shield_center_angle: float = _justice_shield_angle
+	var shield_tip: Vector2 = Vector2(cos(shield_center_angle), sin(shield_center_angle)) * justice_shield_radius
+	draw_line(shield_tip * 0.72, shield_tip * 1.08, Color(0.92, 0.96, 1.0, 0.6), 5.0)
+	if _justice_block_flash_timer > 0.0:
+		var flash_alpha: float = _justice_block_flash_timer / 0.16
+		var flash_local: Vector2 = _justice_block_flash_pos - global_position
+		draw_circle(flash_local, 12.0 * flash_alpha, Color(1.0, 0.96, 0.72, flash_alpha))
+		draw_circle(flash_local, 20.0 * flash_alpha, Color(0.82, 0.92, 1.0, flash_alpha * 0.28))
+	if _justice_counter_timer > 0.0:
+		var slash_dir: Vector2 = Vector2(cos(_justice_counter_swing_angle), sin(_justice_counter_swing_angle))
+		var slash_base: Vector2 = slash_dir * (justice_shield_radius - 6.0)
+		var slash_tip: Vector2 = slash_dir * justice_counter_range
+		draw_line(slash_base, slash_tip, Color(1.0, 0.94, 0.76, 0.92), 8.0)
+		draw_line(slash_base, slash_tip, Color(1.0, 1.0, 1.0, 0.46), 3.0)
+		var sweep_alpha: float = _justice_counter_timer / justice_counter_duration
+		draw_arc(Vector2.ZERO, justice_counter_range * 0.84, _justice_counter_start_angle, _justice_counter_swing_angle, 16, Color(1.0, 0.9, 0.62, sweep_alpha * 0.40), 5.0, true)
+
+func _mono_colors(c: Color, count: int) -> PackedColorArray:
+	var arr = PackedColorArray()
+	for i in range(count):
+		arr.append(c)
+	return arr
+
+func _draw_outline(pts: PackedVector2Array) -> void:
+	for i in range(pts.size()):
+		draw_line(pts[i], pts[(i + 1) % pts.size()], Color.WHITE, 2.0)
+
+func _get_weapon_angles() -> Array[float]:
+	var angles: Array[float] = []
+	var total: int = max(1, weapon_count)
+	for i in range(total):
+		angles.append(weapon_angle + TAU * float(i) / float(total))
+	return angles
+
+func _get_weapon_direction(angle: float) -> Vector2:
+	return Vector2(cos(angle), sin(angle))
+
+func _get_weapon_hit_position(angle: float) -> Vector2:
+	var direction = _get_weapon_direction(angle)
+	var base = global_position + direction * weapon_orbit
+	match weapon_type:
+		"spear":
+			return base + direction * max(weapon_length - 6.0, 0.0)
+		"hammer":
+			return base + direction * max(weapon_length - 9.0, 0.0)
+		"flail":
+			return base + direction * weapon_length
+		_:
+			return base + direction * (weapon_length * 0.5)
+
+func _get_weapon_hit_radius() -> float:
+	match weapon_type:
+		"spear":
+			return max(weapon_width * 0.8, 6.0)
+		"hammer":
+			return weapon_width * 1.25
+		"flail":
+			return weapon_width * 0.9
+		_:
+			return weapon_width
+
+func _get_weapon_parry_points_global(angle: float) -> Array[Vector2]:
+	var direction = _get_weapon_direction(angle)
+	var base = global_position + direction * weapon_orbit
+	var tip = base + direction * weapon_length
+	match weapon_type:
+		"hammer":
+			var head_start = base + direction * max(weapon_length - 18.0, 0.0)
+			var head_mid = base + direction * max(weapon_length - 9.0, 0.0)
+			return [head_start, head_mid, tip]
+		"spear":
+			var head_base = base + direction * max(weapon_length - 12.0, 0.0)
+			return [head_base, head_base.lerp(tip, 0.5), tip]
+		"flail":
+			var chain_start = base + direction * (weapon_length * 0.5)
+			return [chain_start, chain_start.lerp(tip, 0.5), tip]
+		_:
+			return [base, base.lerp(tip, 0.5), tip]
+
+func _tick_weapon_hit_timers(delta: float) -> void:
+	var expired: Array = []
+	for target in _weapon_hit_timers.keys():
+		if not is_instance_valid(target):
+			expired.append(target)
+			continue
+		_weapon_hit_timers[target] -= delta
+		if _weapon_hit_timers[target] <= 0.0:
+			expired.append(target)
+	for target in expired:
+		_weapon_hit_timers.erase(target)
+
+func _apply_scaling_on_hit() -> void:
+	match scaling_mode:
+		"damage":
+			weapon_damage += damage_per_hit_increase
+		"speed":
+			weapon_spin_speed = sign(weapon_spin_speed) * (abs(weapon_spin_speed) + speed_per_hit_increase)
+		"length":
+			weapon_length = min(weapon_length + length_per_hit_increase, 140.0)
+		"width":
+			weapon_width = min(weapon_width + width_per_hit_increase, 26.0)
+		"orbit":
+			weapon_orbit = min(weapon_orbit + orbit_per_hit_increase, 90.0)
+		"knockback":
+			weapon_knockback = min(weapon_knockback + knockback_per_hit_increase, 1000.0)
+		"cooldown":
+			weapon_hit_cooldown = max(0.15, weapon_hit_cooldown + cooldown_per_hit_change)
+
+func _check_weapon_hits(delta: float) -> void:
+	var weapon_hit_radius = _get_weapon_hit_radius()
+	var weapon_angles = _get_weapon_angles()
+	_tick_weapon_hit_timers(delta)
+
+	for other in get_tree().get_nodes_in_group("balls"):
+		if other is Ball and is_hostile_to_ball(other) and not other.is_dead:
+			if other.has_weapon and _parry_cooldown <= 0.0 and other._parry_cooldown <= 0.0:
+				if _check_parry(other):
+					continue
+			for angle in weapon_angles:
+				var weapon_hit_position = _get_weapon_hit_position(angle)
+				var dist = weapon_hit_position.distance_to(other.global_position)
+				if dist >= other.ball_radius + weapon_hit_radius:
+					continue
+				if other in _weapon_hit_timers:
+					break
+				_weapon_hit_timers[other] = weapon_hit_cooldown
+				if other.try_justice_block_from_point(weapon_hit_position, weapon_damage, self, weapon_knockback):
+					break
+				if not other.take_damage(weapon_damage, self):
+					break
+				hit_count += 1
+				_apply_scaling_on_hit()
+				if weapon_knockback > 0.0 and not (other.get("is_chariot_type") and other.get("is_dashing")):
+					var direction = (other.global_position - global_position).normalized()
+					other.apply_central_impulse(direction * weapon_knockback)
+				_do_hitstop()
+				break
+	for spawnling in _get_enemy_empress_spawnlings():
+		if spawnling in _weapon_hit_timers:
+			continue
+		for angle in weapon_angles:
+			var weapon_hit_position: Vector2 = _get_weapon_hit_position(angle)
+			var dist: float = weapon_hit_position.distance_to(spawnling.global_position)
+			if dist >= spawnling.ball_radius + weapon_hit_radius:
+				continue
+			_weapon_hit_timers[spawnling] = weapon_hit_cooldown
+			spawnling.take_damage(weapon_damage, self)
+			hit_count += 1
+			_apply_scaling_on_hit()
+			_do_hitstop()
+			break
+
+func _check_parry(other: Ball) -> bool:
+	for my_angle in _get_weapon_angles():
+		var my_points = _get_weapon_parry_points_global(my_angle)
+		for their_angle in other._get_weapon_angles():
+			var their_points = other._get_weapon_parry_points_global(their_angle)
+			for mp in my_points:
+				for tp in their_points:
+					if mp.distance_to(tp) < weapon_width + other.weapon_width:
+						_do_parry(other, (mp + tp) / 2.0)
+						return true
+	return false
+
+func _do_parry(other: Ball, contact_point: Vector2) -> void:
+	_parry_cooldown = 0.3
+	other._parry_cooldown = 0.3
+	weapon_spin_speed = -weapon_spin_speed
+	other.weapon_spin_speed = -other.weapon_spin_speed
+	var push_dir = (global_position - other.global_position).normalized()
+	apply_central_impulse(push_dir * 250.0)
+	other.apply_central_impulse(-push_dir * 250.0)
+	_parry_flash_timer = 0.15
+	_parry_flash_pos = contact_point
+	other._parry_flash_timer = 0.15
+	other._parry_flash_pos = contact_point
+	var cam = get_viewport().get_camera_2d()
+	if cam:
+		var shake = cam.create_tween()
+		shake.tween_property(cam, "offset", Vector2(5, -5), 0.02)
+		shake.tween_property(cam, "offset", Vector2(-4, 3), 0.02)
+		shake.tween_property(cam, "offset", Vector2.ZERO, 0.02)
+
+func _do_hitstop() -> void:
+	_hitstop_request_id += 1
+	get_tree().paused = true
+	get_tree().create_timer(0.06, true, false, true).timeout.connect(_end_hitstop.bind(_hitstop_request_id))
+
+func _end_hitstop(request_id: int) -> void:
+	if request_id != _hitstop_request_id:
+		return
+	get_tree().paused = false
+
+func reset_combat_state() -> void:
+	_weapon_hit_timers.clear()
+	_sigil_hit_timers.clear()
+	_laser_prism_root_timers.clear()
+	_collision_cooldowns.clear()
+	_parry_cooldown = 0.0
+	_parry_flash_timer = 0.0
+	_hitstop_request_id += 1
+	poison_timer = 0.0
+	poison_remaining_damage = 0.0
+	modulate = Color.WHITE
+	if is_laser_type:
+		laser_points.clear()
+	if is_vampire_type:
+		grabbed_victim = null
+		grab_timer = 0.0
+	if is_chariot_type:
+		_dash_timer = 0.0
+		_dash_prepare_timer = 0.0
+		_dash_duration_timer = 0.0
+		is_dashing = false
+	forced_freeze_timer = 0.0
+	forced_freeze_release_impulse = Vector2.ZERO
+	if forced_freeze_lock_rotation:
+		lock_rotation = false
+		forced_freeze_lock_rotation = false
+	_hermit_gaze_tick_timer = 0.0
+	_hermit_gaze_freeze_timer = 0.0
+	_hermit_gaze_retrigger_timer = 0.0
+	_hermit_captured_targets.clear()
+	_hermit_target = null
+	_hanged_thread_spawn_cooldown = 0.0
+	_hanged_thread_anchors.clear()
+	_hanged_thread_ttls.clear()
+	_hanged_thread_hit_timers.clear()
+	_empress_spawn_timer = 0.0
+	if is_empress_type:
+		_clear_empress_spawnlings()
+	gutted_stacks = 0
+	gutted_timer = 0.0
+	gutted_base_bleed_per_second = 0.0
+	gutted_speed_bleed_per_second = 0.0
+	_justice_guard_energy = 0.0
+	_justice_counter_timer = 0.0
+	_justice_counter_cooldown = 0.0
+	_justice_counter_damage = 0.0
+	_justice_counter_fired = false
+	_justice_block_flash_timer = 0.0
+	_justice_block_flash_pos = Vector2.ZERO
+	_justice_counter_swing_angle = weapon_angle
+	_justice_shield_angle = weapon_angle
+	_death_state = DEATH_STATE_IDLE
+	_death_state_timer = 0.0
+	_death_target = null
+	_death_attack_angle = 0.0
+	_death_slash_hit_targets.clear()
+	_death_scythe_angle = weapon_angle
+	root_timer = 0.0
+	_moon_afterimage_anchor_initialized = false
+	_moon_afterimage_anchor = Vector2.ZERO
+	_moon_afterimage_positions.clear()
+	_moon_afterimage_ttls.clear()
+	_moon_afterimage_hit_timers.clear()
+	_titan_slam_rings.clear()
+	queue_redraw()
+
+func is_ally_with_ball(other: Ball) -> bool:
+	if other == null:
+		return false
+	if other == self:
+		return true
+	if team_id < 0 or other.team_id < 0:
+		return false
+	return team_id == other.team_id
+
+func is_hostile_to_ball(other: Ball) -> bool:
+	if other == null or other == self:
+		return false
+	if not is_instance_valid(other) or other.is_dead:
+		return false
+	return not is_ally_with_ball(other)
+
+func is_hostile_to_spawnling(spawnling: EmpressSpawnling) -> bool:
+	if spawnling == null or not is_instance_valid(spawnling) or spawnling.is_dead:
+		return false
+	if is_instance_valid(spawnling.source_ball):
+		return is_hostile_to_ball(spawnling.source_ball)
+	return true
+
+func _update_visuals() -> void:
+	var circle = CircleShape2D.new()
+	circle.radius = ball_radius
+	collision_shape.shape = circle
+	name_label.text = ball_name
+	queue_redraw()
+
+func _apply_label_style() -> void:
+	hp_label.add_theme_font_size_override("font_size", 22)
+	hp_label.add_theme_constant_override("outline_size", 4)
+	hp_label.add_theme_color_override("font_color", Color(0.96, 0.97, 0.99))
+	hp_label.add_theme_color_override("font_outline_color", Color(0.04, 0.05, 0.07))
+	name_label.add_theme_font_size_override("font_size", 16)
+	name_label.add_theme_constant_override("outline_size", 4)
+	name_label.add_theme_color_override("font_color", Color(0.94, 0.95, 0.97))
+	name_label.add_theme_color_override("font_outline_color", Color(0.04, 0.05, 0.07))
+
+func _update_hp_display() -> void:
+	hp_label.text = str(int(current_hp))
+	var hp_ratio = current_hp / max_hp
+	hp_label.add_theme_color_override(
+		"font_color",
+		Color(0.96, 0.97, 0.99).lerp(Color(1.0, 0.42, 0.42), 1.0 - hp_ratio)
+	)
+
+func take_damage(amount: float, _from_ball: Ball = null) -> bool:
+	if is_dead or (is_chariot_type and is_dashing):
+		return false
+	if amount <= 0.0:
+		return false
+	if _from_ball != null and is_ally_with_ball(_from_ball):
+		return false
+		
+	# Phase Shift mutation: Invincible after wall bounce
+	if _phase_shift_timer > 0.0:
+		return false
+		
+	# Overcharge Shield mutation: Block one full hit
+	if _overcharge_shield_active:
+		_overcharge_shield_active = false
+		_overcharge_timer = 0.0
+		# Visual effect: shield pop
+		_flash_hit()
+		queue_redraw()
+		return false
+		
+	# Frost Core mutation: Slow attacker
+	if has_frost_core and _from_ball != null:
+		_from_ball.apply_forced_freeze(0.6, Vector2.ZERO)
+		
+	# Vampire Leech All mutation: Heal attacker on any hit
+	if _from_ball != null and _from_ball.has_vampire_leech_all:
+		_from_ball.current_hp = minf(_from_ball.max_hp, _from_ball.current_hp + amount * 0.45)
+		_from_ball._update_hp_display()
+		
+	current_hp = max(0.0, current_hp - amount)
+	_update_hp_display()
+	hp_changed.emit(self, current_hp)
+	_flash_hit()
+	if current_hp <= 0.0:
+		die()
+	return true
+
+func _take_silent_damage(amount: float) -> void:
+	if is_dead or amount <= 0.0:
+		return
+	current_hp = maxf(0.0, current_hp - amount)
+	_update_hp_display()
+	hp_changed.emit(self, current_hp)
+	if current_hp <= 0.0:
+		die()
+
+func apply_root(duration: float) -> void:
+	root_timer = maxf(root_timer, duration)
+	if is_chariot_type:
+		is_dashing = false
+		_dash_prepare_timer = 0.0
+		_dash_duration_timer = 0.0
+	linear_velocity = Vector2.ZERO
+	queue_redraw()
+
+func _flash_hit() -> void:
+	var tween = create_tween()
+	modulate = Color(3, 3, 3, 1)
+	tween.tween_property(self, "modulate", Color.WHITE, 0.15)
+	var cam = get_viewport().get_camera_2d()
+	if cam:
+		var shake = cam.create_tween()
+		shake.tween_property(cam, "offset", Vector2(3, -3), 0.03)
+		shake.tween_property(cam, "offset", Vector2.ZERO, 0.03)
+
+func die() -> void:
+	if is_dead:
+		return
+	is_dead = true
+	if is_empress_type:
+		_clear_empress_spawnlings()
+	died.emit(self)
+	var cam = get_viewport().get_camera_2d()
+	if cam:
+		var shake_tween = cam.create_tween()
+		shake_tween.tween_property(cam, "offset", Vector2(8, -8), 0.05)
+		shake_tween.tween_property(cam, "offset", Vector2(-6, 6), 0.05)
+		shake_tween.tween_property(cam, "offset", Vector2(4, -4), 0.05)
+		shake_tween.tween_property(cam, "offset", Vector2.ZERO, 0.05)
+	var tween = create_tween()
+	tween.set_parallel(true)
+	tween.tween_property(self, "scale", Vector2(1.5, 1.5), 0.2)
+	tween.tween_property(self, "modulate:a", 0.0, 0.3)
+	tween.chain().tween_callback(queue_free)
+
+func _apply_gravity_vortex(delta: float) -> void:
+	var pull_radius = 280.0
+	var pull_force = 1200.0
+	var enemies = _get_living_enemy_balls()
+	for enemy in enemies:
+		var dist_vec = global_position - enemy.global_position
+		var dist = dist_vec.length()
+		if dist < pull_radius:
+			var pull = dist_vec.normalized() * pull_force * (1.0 - dist / pull_radius) * delta
+			enemy.apply_central_impulse(pull)
+
+func _trigger_thorns_burst() -> void:
+	# Visual effect
+	queue_redraw()
+	# Damage nearby
+	var thorn_radius = 120.0
+	var thorn_damage = 8.0
+	for other in _get_living_enemy_balls():
+		if global_position.distance_to(other.global_position) < thorn_radius:
+			other.take_damage(thorn_damage, self)
+			var push_dir = (other.global_position - global_position).normalized()
+			other.apply_central_impulse(push_dir * 800.0)
+
+func _update_fire_trail(delta: float) -> void:
+	if is_dashing:
+		if _dash_fire_trail.is_empty() or _dash_fire_trail[-1]["pos"].distance_to(global_position) > 35.0:
+			_dash_fire_trail.append({"pos": global_position, "ttl": 2.2})
+	
+	var i = 0
+	while i < _dash_fire_trail.size():
+		_dash_fire_trail[i]["ttl"] -= delta
+		if _dash_fire_trail[i]["ttl"] <= 0:
+			_dash_fire_trail.remove_at(i)
+		else:
+			# Damage enemies in fire
+			var fire_pos = _dash_fire_trail[i]["pos"]
+			for other in _get_living_enemy_balls():
+				if other.global_position.distance_to(fire_pos) < ball_radius * 1.2:
+					other.take_damage(0.12, self) # High frequency low damage
+			i += 1
+	queue_redraw()
+
+func _draw_fire_trail() -> void:
+	for fire in _dash_fire_trail:
+		var local_pos = fire["pos"] - global_position
+		var life = fire["ttl"] / 2.2
+		var col = Color(1.0, 0.4, 0.1, life * 0.6)
+		draw_circle(local_pos, ball_radius * 0.8 * life, col)
+		draw_circle(local_pos, ball_radius * 0.4 * life, Color(1.0, 1.0, 0.0, life * 0.8))

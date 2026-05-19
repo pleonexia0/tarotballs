@@ -23,13 +23,26 @@ const SKILL_BARRIER_SCRIPT_PATH = "res://scripts/skill_barrier.gd"
 const SKILL_STASIS_SCRIPT_PATH = "res://scripts/skill_stasis_field.gd"
 const SKILL_SHOCKWAVE_SCRIPT_PATH = "res://scripts/skill_shockwave.gd"
 
+var pseudo_run_state: RunState = RunState.new()
+var pseudo_combat_director: CombatDirector = CombatDirector.new()
+var pseudo_shop_system: ShopSystem = ShopSystem.new()
+var pseudo_item_catalog: Array[Dictionary] = []
+var pseudo_pending_shop_entry_id: String = ""
+var pseudo_pending_rotation: int = 0
+var pseudo_build_status_text: String = ""
+var pseudo_run_active: bool = false
+var pseudo_in_self_test: bool = false
+var pseudo_hover_item_id: String = ""
+var pseudo_tooltip_panel: PanelContainer = null
+var pseudo_tooltip_body_label: Label = null
+
 var balls: Array[Ball] = []
 var match_active: bool = false
 var match_time: float = 0.0
 var current_gravity: float = 0.0
 
 # Menu / run state
-enum State { MENU, FIGHTING, REWARD, SKILL_DRAFT }
+enum State { MENU, SHOP_BUILD, FIGHTING, REWARD, SKILL_DRAFT }
 var state: int = State.MENU
 var pick_left: int = -1
 var pick_right: int = -1
@@ -219,8 +232,8 @@ const FIGHTERS = [
 		"max_speed": 520.0,
 		"has_weapon": false,
 		"is_justice_type": true,
-		"justice_shield_arc": 1.52,
-		"justice_shield_turn_speed": 4.8,
+		"justice_shield_arc": 1.1,
+		"justice_shield_turn_speed": 3.2,
 		"justice_shield_radius": 58.0,
 		"justice_guard_energy_needed": 6.5,
 		"justice_guard_energy_decay": 0.30,
@@ -639,6 +652,8 @@ func _refresh_localized_ui() -> void:
 	match state:
 		State.MENU:
 			_build_main_menu_ui()
+		State.SHOP_BUILD:
+			_build_shop_build_ui()
 		State.SKILL_DRAFT:
 			_build_skill_selection_ui(current_skill_choices)
 		State.REWARD:
@@ -662,7 +677,7 @@ func _refresh_localized_ui() -> void:
 					elif alive.is_empty():
 						result_label.text = _ui_text("draw")
 			if restart_label.visible:
-				restart_label.text = _ui_text("press_space_menu")
+				restart_label.text = "按 Enter 返回准备阶段" if pseudo_in_self_test else _ui_text("press_space_menu")
 	_update_stats()
 
 func _build_main_menu_ui() -> void:
@@ -942,11 +957,776 @@ func _build_reward_selection_ui(choices: Array) -> void:
 		_style_button(button, Color(0.45, 0.66, 0.88))
 		cards.add_child(button)
 
+func _build_shop_build_ui() -> void:
+	_free_menu()
+	menu_node = Control.new()
+	menu_node.set_anchors_preset(Control.PRESET_FULL_RECT)
+	$UI.add_child(menu_node)
+
+	var bg = ColorRect.new()
+	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	bg.color = UI_BG_COLOR
+	menu_node.add_child(bg)
+
+	_add_language_toggle_button(menu_node)
+
+	var hero_name := _get_localized_fighter_name(pseudo_run_state.player_hero_id)
+	var viewport_size := get_viewport_rect().size
+	var compact_scale: float = clampf(minf(viewport_size.x / 1600.0, viewport_size.y / 900.0), 0.78, 1.0)
+	var panel_gap := int(round(18.0 * compact_scale))
+	var section_margin := int(round(24.0 * compact_scale))
+	var board_columns := pseudo_run_state.player_board.width
+	var board_rows := pseudo_run_state.player_board.height
+	var shop_panel_width := int(clampf(viewport_size.x * 0.26, 250.0, 360.0))
+	var side_panel_width := int(clampf(viewport_size.x * 0.20, 220.0, 300.0))
+	var board_available_width := viewport_size.x - section_margin * 2 - shop_panel_width - side_panel_width - panel_gap * 2 - 32
+	var board_available_height := viewport_size.y - int(round(300.0 * compact_scale))
+	var grid_h_gap := int(round(6.0 * compact_scale))
+	var grid_v_gap := int(round(6.0 * compact_scale))
+	var cell_width := int(clampf((board_available_width - grid_h_gap * max(0, board_columns - 1)) / max(1, board_columns), 54.0, 100.0))
+	var cell_height := int(clampf((board_available_height - grid_v_gap * max(0, board_rows - 1)) / max(1, board_rows), 40.0, 64.0))
+
+	var title = Label.new()
+	title.text = "准备阶段"
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title.set_anchors_preset(Control.PRESET_TOP_WIDE)
+	title.offset_left = section_margin
+	title.offset_top = 12
+	title.offset_right = -section_margin
+	title.offset_bottom = 12 + int(round(44.0 * compact_scale))
+	_style_label(title, int(round(34.0 * compact_scale)), UI_TEXT_COLOR, 5)
+	menu_node.add_child(title)
+
+	var sub = Label.new()
+	sub.text = "主将：%s    回合 %d    金币 %d    奖杯 %d / %d    生命 %d" % [
+		hero_name,
+		pseudo_run_state.round_index,
+		pseudo_run_state.gold,
+		pseudo_run_state.trophies,
+		RunState.TARGET_TROPHIES,
+		pseudo_run_state.hearts,
+	]
+	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	sub.set_anchors_preset(Control.PRESET_TOP_WIDE)
+	sub.offset_left = section_margin
+	sub.offset_top = 52
+	sub.offset_right = -section_margin
+	sub.offset_bottom = 52 + int(round(34.0 * compact_scale))
+	_style_label(sub, int(round(18.0 * compact_scale)), UI_MUTED_TEXT_COLOR, 4)
+	menu_node.add_child(sub)
+
+	var toolbar = HFlowContainer.new()
+	toolbar.set_anchors_preset(Control.PRESET_TOP_WIDE)
+	toolbar.offset_left = section_margin
+	toolbar.offset_top = 92
+	toolbar.offset_right = -section_margin
+	toolbar.offset_bottom = 92 + int(round(56.0 * compact_scale))
+	toolbar.add_theme_constant_override("separation", 12)
+	toolbar.alignment = FlowContainer.ALIGNMENT_CENTER
+	menu_node.add_child(toolbar)
+
+	var reroll_button = Button.new()
+	reroll_button.text = "刷新商店 - %d 金" % RunState.REROLL_COST
+	reroll_button.custom_minimum_size = Vector2(150, int(round(42.0 * compact_scale)))
+	reroll_button.pressed.connect(_on_pseudo_reroll_pressed)
+	_style_button(reroll_button, Color(0.65, 0.75, 0.95))
+	toolbar.add_child(reroll_button)
+
+	var rotate_button = Button.new()
+	rotate_button.text = "旋转已选环境件"
+	rotate_button.custom_minimum_size = Vector2(140, int(round(42.0 * compact_scale)))
+	rotate_button.disabled = pseudo_pending_shop_entry_id == ""
+	rotate_button.pressed.connect(_rotate_pending_pseudo_item)
+	_style_button(rotate_button, Color(0.70, 0.82, 0.74))
+	toolbar.add_child(rotate_button)
+
+	var test_button = Button.new()
+	test_button.text = "挑战随机敌人"
+	test_button.custom_minimum_size = Vector2(150, int(round(42.0 * compact_scale)))
+	test_button.pressed.connect(_start_pseudo_self_test)
+	_style_button(test_button, Color(0.88, 0.72, 0.46))
+	toolbar.add_child(test_button)
+
+	var menu_button = Button.new()
+	menu_button.text = "返回主菜单"
+	menu_button.custom_minimum_size = Vector2(150, int(round(42.0 * compact_scale)))
+	menu_button.pressed.connect(_show_menu)
+	_style_button(menu_button, Color(0.78, 0.68, 0.68))
+	toolbar.add_child(menu_button)
+
+	var status = Label.new()
+	status.text = _get_pseudo_build_status_label()
+	status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	status.set_anchors_preset(Control.PRESET_TOP_WIDE)
+	status.offset_left = section_margin
+	status.offset_top = 156
+	status.offset_right = -section_margin
+	status.offset_bottom = 156 + int(round(56.0 * compact_scale))
+	status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_style_label(status, int(round(16.0 * compact_scale)), UI_TEXT_COLOR, 3)
+	menu_node.add_child(status)
+
+	var layout = HBoxContainer.new()
+	layout.set_anchors_preset(Control.PRESET_FULL_RECT)
+	layout.offset_left = section_margin
+	layout.offset_top = 228
+	layout.offset_right = -section_margin
+	layout.offset_bottom = -section_margin
+	layout.add_theme_constant_override("separation", panel_gap)
+	menu_node.add_child(layout)
+
+	var shop_panel = PanelContainer.new()
+	shop_panel.custom_minimum_size = Vector2(shop_panel_width, 0)
+	shop_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	shop_panel.add_theme_stylebox_override("panel", _make_button_style(UI_PANEL_COLOR, UI_PANEL_BORDER))
+	layout.add_child(shop_panel)
+
+	var shop_scroll = ScrollContainer.new()
+	shop_scroll.set_anchors_preset(Control.PRESET_FULL_RECT)
+	shop_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	shop_panel.add_child(shop_scroll)
+
+	var shop_root = VBoxContainer.new()
+	shop_root.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	shop_root.add_theme_constant_override("separation", 10)
+	shop_scroll.add_child(shop_root)
+
+	var shop_title = Label.new()
+	shop_title.text = "商店"
+	shop_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	shop_title.custom_minimum_size = Vector2(0, 30)
+	_style_label(shop_title, 24, UI_TEXT_COLOR, 4)
+	shop_root.add_child(shop_title)
+
+	for entry in pseudo_run_state.shop_entries:
+		var item_id := str(entry.get("item_id", ""))
+		var item_def := ItemCatalog.get_item(item_id)
+		var row = HBoxContainer.new()
+		row.add_theme_constant_override("separation", 8)
+		shop_root.add_child(row)
+
+		var entry_button = Button.new()
+		entry_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		entry_button.custom_minimum_size = Vector2(0, int(round(74.0 * compact_scale)))
+		entry_button.text = _build_pseudo_shop_entry_text(entry, item_def)
+		entry_button.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		entry_button.disabled = bool(entry.get("sold", false))
+		entry_button.pressed.connect(_on_pseudo_shop_entry_pressed.bind(str(entry.get("entry_id", ""))))
+		entry_button.mouse_entered.connect(_set_pseudo_hover_item.bind(item_id))
+		entry_button.mouse_exited.connect(_clear_pseudo_hover_item)
+		_style_button(entry_button, Color(0.52, 0.72, 0.92))
+		row.add_child(entry_button)
+
+		var lock_button = Button.new()
+		lock_button.custom_minimum_size = Vector2(64, int(round(74.0 * compact_scale)))
+		lock_button.text = "锁定" if not pseudo_run_state.is_entry_locked(str(entry.get("entry_id", ""))) else "已锁"
+		lock_button.disabled = bool(entry.get("sold", false))
+		lock_button.pressed.connect(_on_pseudo_lock_toggled.bind(str(entry.get("entry_id", ""))))
+		lock_button.mouse_entered.connect(_set_pseudo_hover_item.bind(item_id))
+		lock_button.mouse_exited.connect(_clear_pseudo_hover_item)
+		_style_button(lock_button, Color(0.78, 0.72, 0.48))
+		row.add_child(lock_button)
+
+	var board_panel = PanelContainer.new()
+	board_panel.custom_minimum_size = Vector2(0, 0)
+	board_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	board_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	board_panel.add_theme_stylebox_override("panel", _make_button_style(UI_PANEL_COLOR, UI_PANEL_BORDER))
+	layout.add_child(board_panel)
+
+	var board_root = VBoxContainer.new()
+	board_root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	board_root.add_theme_constant_override("separation", 10)
+	board_panel.add_child(board_root)
+
+	var board_title = Label.new()
+	board_title.text = "半场网格"
+	board_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	board_title.custom_minimum_size = Vector2(0, 30)
+	_style_label(board_title, 24, UI_TEXT_COLOR, 4)
+	board_root.add_child(board_title)
+
+	var board_hint = Label.new()
+	board_hint.text = "环境件：先在背包里选中，再点网格放置。主将装备：在背包里直接装备。点已放置地块可收回背包。"
+	board_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	board_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	board_hint.custom_minimum_size = Vector2(0, 42)
+	_style_label(board_hint, 15, UI_MUTED_TEXT_COLOR, 3)
+	board_root.add_child(board_hint)
+
+	var grid = GridContainer.new()
+	grid.columns = pseudo_run_state.player_board.width
+	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	grid.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	grid.add_theme_constant_override("h_separation", grid_h_gap)
+	grid.add_theme_constant_override("v_separation", grid_v_gap)
+	board_root.add_child(grid)
+
+	for y in range(pseudo_run_state.player_board.height):
+		for x in range(pseudo_run_state.player_board.width):
+			var cell := Vector2i(x, y)
+			var cell_button = Button.new()
+			cell_button.custom_minimum_size = Vector2(cell_width, cell_height)
+			cell_button.text = _get_pseudo_board_cell_label(cell)
+			cell_button.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			cell_button.pressed.connect(_on_pseudo_board_cell_pressed.bind(cell))
+			cell_button.mouse_entered.connect(_on_pseudo_board_cell_hovered.bind(cell))
+			cell_button.mouse_exited.connect(_clear_pseudo_hover_item)
+			if pseudo_run_state.player_board.is_cell_unlocked(cell):
+				_style_button(cell_button, Color(0.44, 0.56, 0.70))
+			else:
+				cell_button.disabled = true
+				_style_button(cell_button, Color(0.28, 0.28, 0.32))
+			grid.add_child(cell_button)
+
+	var side_panel = PanelContainer.new()
+	side_panel.custom_minimum_size = Vector2(side_panel_width, 0)
+	side_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	side_panel.add_theme_stylebox_override("panel", _make_button_style(UI_PANEL_COLOR, UI_PANEL_BORDER))
+	layout.add_child(side_panel)
+
+	var side_scroll = ScrollContainer.new()
+	side_scroll.set_anchors_preset(Control.PRESET_FULL_RECT)
+	side_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	side_panel.add_child(side_scroll)
+
+	var side_root = VBoxContainer.new()
+	side_root.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	side_root.add_theme_constant_override("separation", 10)
+	side_scroll.add_child(side_root)
+
+	var equip_title = Label.new()
+	equip_title.text = "主将装备"
+	equip_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	equip_title.custom_minimum_size = Vector2(0, 28)
+	_style_label(equip_title, 20, UI_TEXT_COLOR, 4)
+	side_root.add_child(equip_title)
+
+	if pseudo_run_state.equipped_hero_items.is_empty():
+		var empty_equip = Label.new()
+		empty_equip.text = "暂无已装备道具"
+		empty_equip.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		empty_equip.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		_style_label(empty_equip, 14, UI_MUTED_TEXT_COLOR, 3)
+		side_root.add_child(empty_equip)
+	else:
+		for equipped_entry in pseudo_run_state.equipped_hero_items:
+			var equipped_item_id := str(equipped_entry.get("item_id", ""))
+			var equipped_def := ItemCatalog.get_item(equipped_item_id)
+			var equipped_button = Button.new()
+			equipped_button.custom_minimum_size = Vector2(0, int(round(58.0 * compact_scale)))
+			equipped_button.text = _build_pseudo_inventory_item_text(equipped_entry, equipped_def, true)
+			equipped_button.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			equipped_button.pressed.connect(_on_pseudo_equipped_item_pressed.bind(str(equipped_entry.get("inventory_id", ""))))
+			equipped_button.mouse_entered.connect(_set_pseudo_hover_item.bind(equipped_item_id))
+			equipped_button.mouse_exited.connect(_clear_pseudo_hover_item)
+			_style_button(equipped_button, Color(0.70, 0.84, 0.72))
+			side_root.add_child(equipped_button)
+
+	var backpack_title = Label.new()
+	backpack_title.text = "背包"
+	backpack_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	backpack_title.custom_minimum_size = Vector2(0, 28)
+	_style_label(backpack_title, 20, UI_TEXT_COLOR, 4)
+	side_root.add_child(backpack_title)
+
+	if pseudo_run_state.backpack_items.is_empty():
+		var empty_backpack = Label.new()
+		empty_backpack.text = "背包为空"
+		empty_backpack.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		_style_label(empty_backpack, 14, UI_MUTED_TEXT_COLOR, 3)
+		side_root.add_child(empty_backpack)
+	else:
+		for backpack_entry in pseudo_run_state.backpack_items:
+			var backpack_item_id := str(backpack_entry.get("item_id", ""))
+			var backpack_def := ItemCatalog.get_item(backpack_item_id)
+			var backpack_button = Button.new()
+			backpack_button.custom_minimum_size = Vector2(0, int(round(62.0 * compact_scale)))
+			backpack_button.text = _build_pseudo_inventory_item_text(backpack_entry, backpack_def, false)
+			backpack_button.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			backpack_button.pressed.connect(_on_pseudo_backpack_item_pressed.bind(str(backpack_entry.get("inventory_id", ""))))
+			backpack_button.mouse_entered.connect(_set_pseudo_hover_item.bind(backpack_item_id))
+			backpack_button.mouse_exited.connect(_clear_pseudo_hover_item)
+			var accent := Color(0.82, 0.74, 0.50) if str(backpack_entry.get("inventory_id", "")) == pseudo_pending_shop_entry_id else Color(0.56, 0.67, 0.88)
+			_style_button(backpack_button, accent)
+			side_root.add_child(backpack_button)
+
+	_create_pseudo_hover_tooltip()
+
+func _build_pseudo_shop_entry_text(entry: Dictionary, item_def: Dictionary) -> String:
+	if bool(entry.get("sold", false)):
+		return "已售出"
+	if item_def.is_empty():
+		return "未知道具"
+	var tag_text := ", ".join(PackedStringArray(item_def.get("tags", [])))
+	return "%s\n%s  %d金\n%s" % [
+		str(item_def.get("name", "道具")),
+		str(item_def.get("shape", "?")),
+		int(item_def.get("cost", 0)),
+		tag_text,
+	]
+
+func _build_pseudo_inventory_item_text(entry: Dictionary, item_def: Dictionary, equipped: bool) -> String:
+	if item_def.is_empty():
+		return "未知道具"
+	var prefix := "已装备" if equipped else "背包"
+	var category := str(item_def.get("category", ""))
+	var suffix := "点击卸下" if equipped else ("点击装备" if category == "hero_mod" else "点击选中")
+	return "%s | %s\n%s\n%s" % [
+		prefix,
+		str(item_def.get("shape", "?")),
+		str(item_def.get("name", "道具")),
+		suffix,
+	]
+
+func _get_pseudo_tooltip_text() -> String:
+	if pseudo_hover_item_id == "":
+		return ""
+	var item_def := ItemCatalog.get_item(pseudo_hover_item_id)
+	if item_def.is_empty():
+		return "该道具说明暂时缺失。"
+	var tags := PackedStringArray(item_def.get("tags", []))
+	var tag_text := "无标签" if tags.is_empty() else ", ".join(tags)
+	return "%s\n%s\n形状：%s   价格：%d\n标签：%s\n\n效果：%s\n\n设计意图：%s" % [
+		str(item_def.get("name", "道具")),
+		_get_pseudo_item_category_text(str(item_def.get("category", ""))),
+		str(item_def.get("shape", "?")),
+		int(item_def.get("cost", 0)),
+		tag_text,
+		str(item_def.get("combat_text", "暂无局内效果说明。")),
+		str(item_def.get("design_intent", "暂无设计意图说明。")),
+	]
+
+func _get_pseudo_item_category_text(category: String) -> String:
+	match category:
+		"hero_mod":
+			return "类型：主将装备，作用在球身上"
+		"arena_fixture":
+			return "类型：环境建筑，放在地图半场上"
+		"consumable":
+			return "类型：消耗品，通常是一次性使用"
+		"expansion":
+			return "类型：扩容件，用来解锁更多摆放空间"
+		_:
+			return "类型：未分类道具"
+
+func _set_pseudo_hover_item(item_id: String) -> void:
+	pseudo_hover_item_id = item_id
+	_refresh_pseudo_tooltip_label()
+
+func _clear_pseudo_hover_item() -> void:
+	pseudo_hover_item_id = ""
+	_refresh_pseudo_tooltip_label()
+
+func _on_pseudo_board_cell_hovered(cell: Vector2i) -> void:
+	if not pseudo_run_state.player_board.is_cell_unlocked(cell):
+		pseudo_hover_item_id = ""
+		_refresh_pseudo_tooltip_label()
+		return
+	var entry := pseudo_run_state.player_board.get_entry_at(cell)
+	if entry.is_empty():
+		pseudo_hover_item_id = ""
+		_refresh_pseudo_tooltip_label()
+		return
+	pseudo_hover_item_id = str(entry.get("item_id", ""))
+	_refresh_pseudo_tooltip_label()
+
+func _refresh_pseudo_tooltip_label() -> void:
+	if pseudo_tooltip_body_label == null or not is_instance_valid(pseudo_tooltip_body_label) or pseudo_tooltip_panel == null or not is_instance_valid(pseudo_tooltip_panel):
+		return
+	var text := _get_pseudo_tooltip_text()
+	pseudo_tooltip_body_label.text = text
+	pseudo_tooltip_panel.visible = text != ""
+	if text != "":
+		_position_pseudo_hover_tooltip()
+
+func _create_pseudo_hover_tooltip() -> void:
+	pseudo_tooltip_panel = PanelContainer.new()
+	pseudo_tooltip_panel.visible = false
+	pseudo_tooltip_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pseudo_tooltip_panel.z_index = 50
+	pseudo_tooltip_panel.add_theme_stylebox_override("panel", _make_button_style(UI_PANEL_COLOR.darkened(0.06), UI_PANEL_BORDER.lightened(0.08)))
+	menu_node.add_child(pseudo_tooltip_panel)
+
+	pseudo_tooltip_body_label = Label.new()
+	pseudo_tooltip_body_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	pseudo_tooltip_body_label.custom_minimum_size = Vector2(240, 0)
+	_style_label(pseudo_tooltip_body_label, 14, UI_TEXT_COLOR, 3)
+	pseudo_tooltip_panel.add_child(pseudo_tooltip_body_label)
+
+func _position_pseudo_hover_tooltip() -> void:
+	if pseudo_tooltip_panel == null or not is_instance_valid(pseudo_tooltip_panel):
+		return
+	var mouse_pos := get_viewport().get_mouse_position()
+	var viewport_size := get_viewport_rect().size
+	var tooltip_size := pseudo_tooltip_panel.get_combined_minimum_size() + Vector2(20, 20)
+	pseudo_tooltip_panel.size = tooltip_size
+	var desired_pos := mouse_pos + Vector2(18, 18)
+	desired_pos.x = minf(desired_pos.x, viewport_size.x - tooltip_size.x - 12.0)
+	desired_pos.y = minf(desired_pos.y, viewport_size.y - tooltip_size.y - 12.0)
+	pseudo_tooltip_panel.position = desired_pos
+
+func _get_pseudo_build_status_label() -> String:
+	if pseudo_pending_shop_entry_id != "":
+		var entry := pseudo_run_state.get_backpack_item(pseudo_pending_shop_entry_id)
+		var item_def := ItemCatalog.get_item(str(entry.get("item_id", "")))
+		if not item_def.is_empty():
+			return "已选中：%s  |  当前旋转：%d  |  环境件点击地块放置，按 R 旋转，按 Esc 取消选中" % [
+				str(item_def.get("name", "道具")),
+				pseudo_pending_rotation,
+			]
+	if pseudo_build_status_text != "":
+		return pseudo_build_status_text
+	return "先买道具放进背包。环境件从背包选中后放进半场；主将装备在背包里直接装备。"
+
+func _show_shop_build_phase() -> void:
+	state = State.SHOP_BUILD
+	match_active = false
+	pseudo_in_self_test = false
+	result_label.text = ""
+	restart_label.text = ""
+	restart_label.visible = false
+	left_stats.text = ""
+	right_stats.text = ""
+	_build_shop_build_ui()
+
+func _start_pseudo_run(index: int) -> void:
+	if index < 0 or index >= FIGHTERS.size():
+		return
+	_cancel_skill_targeting()
+	_clear_balls()
+	run_active = false
+	run_stage = 0
+	run_player_fighter_index = -1
+	pseudo_run_active = true
+	pseudo_in_self_test = false
+	pseudo_pending_shop_entry_id = ""
+	pseudo_pending_rotation = 0
+	pseudo_build_status_text = ""
+	var fighter_key := str(FIGHTERS[index].get("name", ""))
+	pseudo_run_state.begin_new_run(fighter_key)
+	pseudo_run_state.begin_shop_round()
+	pseudo_shop_system.refill_shop(pseudo_run_state)
+	pseudo_build_status_text = "新一轮准备开始。先买道具放进背包，再从背包里装备或摆放。"
+	_show_shop_build_phase()
+
+func _on_pseudo_reroll_pressed() -> void:
+	if not pseudo_shop_system.reroll_shop(pseudo_run_state):
+		pseudo_build_status_text = "金币不足，无法刷新商店。"
+		_build_shop_build_ui()
+		return
+	pseudo_build_status_text = "商店已刷新。"
+	_build_shop_build_ui()
+
+func _on_pseudo_shop_entry_pressed(entry_id: String) -> void:
+	var entry := pseudo_shop_system.get_entry(pseudo_run_state, entry_id)
+	if entry.is_empty() or bool(entry.get("sold", false)):
+		return
+	var item_def := ItemCatalog.get_item(str(entry.get("item_id", "")))
+	if item_def.is_empty():
+		pseudo_build_status_text = "该道具数据缺失。"
+		_build_shop_build_ui()
+		return
+	var cost := int(item_def.get("cost", 0))
+	if not pseudo_run_state.spend_gold(cost):
+		pseudo_build_status_text = "金币不足，买不起 %s。" % str(item_def.get("name", "该道具"))
+		_build_shop_build_ui()
+		return
+	pseudo_shop_system.mark_entry_sold(pseudo_run_state, entry_id)
+	var inventory_id := pseudo_run_state.add_item_to_backpack(str(item_def.get("id", "")))
+	pseudo_pending_shop_entry_id = inventory_id if str(item_def.get("category", "")) == "arena_fixture" else ""
+	pseudo_pending_rotation = 0
+	pseudo_build_status_text = "已购买 %s，并放入背包。" % str(item_def.get("name", "道具"))
+	_build_shop_build_ui()
+
+func _on_pseudo_lock_toggled(entry_id: String) -> void:
+	var next_locked := not pseudo_run_state.is_entry_locked(entry_id)
+	pseudo_run_state.set_entry_locked(entry_id, next_locked)
+	pseudo_build_status_text = "已锁定商店条目。" if next_locked else "已取消锁定。"
+	_build_shop_build_ui()
+
+func _rotate_pending_pseudo_item() -> void:
+	if pseudo_pending_shop_entry_id == "":
+		return
+	pseudo_pending_rotation = posmod(pseudo_pending_rotation + 1, 4)
+	_build_shop_build_ui()
+
+func _on_pseudo_backpack_item_pressed(inventory_id: String) -> void:
+	var entry := pseudo_run_state.get_backpack_item(inventory_id)
+	if entry.is_empty():
+		return
+	var item_def := ItemCatalog.get_item(str(entry.get("item_id", "")))
+	if item_def.is_empty():
+		return
+	if str(item_def.get("category", "")) == "hero_mod":
+		pseudo_run_state.equip_backpack_item(inventory_id)
+		if pseudo_pending_shop_entry_id == inventory_id:
+			pseudo_pending_shop_entry_id = ""
+		pseudo_build_status_text = "已将 %s 装备到主将。" % str(item_def.get("name", "道具"))
+	else:
+		if pseudo_pending_shop_entry_id == inventory_id:
+			pseudo_pending_shop_entry_id = ""
+			pseudo_build_status_text = "已取消选中 %s。" % str(item_def.get("name", "道具"))
+		else:
+			pseudo_pending_shop_entry_id = inventory_id
+			pseudo_pending_rotation = 0
+			pseudo_build_status_text = "已选中 %s，点击网格即可放置。" % str(item_def.get("name", "道具"))
+	_build_shop_build_ui()
+
+func _on_pseudo_equipped_item_pressed(inventory_id: String) -> void:
+	var entry := pseudo_run_state.unequip_hero_item(inventory_id)
+	if entry.is_empty():
+		return
+	var item_def := ItemCatalog.get_item(str(entry.get("item_id", "")))
+	pseudo_build_status_text = "已卸下 %s，并放回背包。" % str(item_def.get("name", "道具"))
+	_build_shop_build_ui()
+
+func _on_pseudo_board_cell_pressed(cell: Vector2i) -> void:
+	if pseudo_pending_shop_entry_id != "":
+		var entry := pseudo_run_state.get_backpack_item(pseudo_pending_shop_entry_id)
+		var item_id := str(entry.get("item_id", ""))
+		var item_def := ItemCatalog.get_item(item_id)
+		if item_def.is_empty():
+			pseudo_build_status_text = "已选中的背包道具数据丢失。"
+			pseudo_pending_shop_entry_id = ""
+			pseudo_pending_rotation = 0
+			_build_shop_build_ui()
+			return
+		if str(item_def.get("category", "")) != "arena_fixture":
+			pseudo_build_status_text = "%s 不是地块环境件，请在背包里点击装备。" % str(item_def.get("name", "道具"))
+			pseudo_pending_shop_entry_id = ""
+			_build_shop_build_ui()
+			return
+		if not pseudo_run_state.player_board.can_place_item(item_id, cell, pseudo_pending_rotation):
+			pseudo_build_status_text = "%s 无法放在这个位置。" % str(item_def.get("name", "道具"))
+			_build_shop_build_ui()
+			return
+		pseudo_run_state.player_board.place_item(
+			item_id,
+			cell,
+			pseudo_pending_rotation,
+			{"inventory_id": pseudo_pending_shop_entry_id}
+		)
+		pseudo_run_state.remove_backpack_item(pseudo_pending_shop_entry_id)
+		pseudo_pending_shop_entry_id = ""
+		pseudo_pending_rotation = 0
+		pseudo_build_status_text = "已放置 %s。" % str(item_def.get("name", "道具"))
+		_build_shop_build_ui()
+		return
+	var removed := pseudo_run_state.player_board.remove_item_at(cell)
+	if removed.is_empty():
+		return
+	var removed_def := ItemCatalog.get_item(str(removed.get("item_id", "")))
+	pseudo_run_state.add_item_to_backpack(str(removed.get("item_id", "")), str(removed.get("inventory_id", "")))
+	pseudo_build_status_text = "已将 %s 收回背包。" % str(removed_def.get("name", "道具"))
+	_build_shop_build_ui()
+
+func _get_pseudo_board_cell_label(cell: Vector2i) -> String:
+	if not pseudo_run_state.player_board.is_cell_unlocked(cell):
+		return "未解锁"
+	var entry := pseudo_run_state.player_board.get_entry_at(cell)
+	if entry.is_empty():
+		return "[%d,%d]" % [cell.x + 1, cell.y + 1]
+	var item_def := ItemCatalog.get_item(str(entry.get("item_id", "")))
+	if item_def.is_empty():
+		return "?"
+	var origin := BoardState._read_cell(entry.get("origin", Vector2i.ZERO))
+	if origin == cell:
+		var item_name := str(item_def.get("name", "道具"))
+		return item_name.substr(0, mini(item_name.length(), 4))
+	return "■"
+
+func _start_pseudo_self_test() -> void:
+	_clear_balls()
+	_begin_match()
+	pseudo_in_self_test = true
+	var opponent_hero_id := _pick_random_pseudo_enemy_hero()
+	var plan := pseudo_combat_director.build_random_enemy_match(pseudo_run_state, opponent_hero_id)
+	var meta: Dictionary = plan.get("meta", {})
+	result_label.text = "遭遇战：随机敌人（强度 %s）" % str(meta.get("enemy_power", "普通"))
+	restart_label.visible = false
+	for fixture in plan.get("player_half", []):
+		_spawn_pseudo_fixture_from_plan(fixture)
+	for fixture in plan.get("opponent_half", []):
+		_spawn_pseudo_fixture_from_plan(fixture)
+	var player_ball := _spawn_pseudo_hero_ball(str(plan.get("player_hero_id", "")), Vector2(plan.get("player_spawn", Vector2(-170, 0))), 0, plan.get("player_half", []), pseudo_run_state.equipped_hero_items)
+	var enemy_ball := _spawn_pseudo_hero_ball(
+		str(plan.get("opponent_hero_id", "")),
+		Vector2(plan.get("opponent_spawn", Vector2(170, 0))),
+		1,
+		plan.get("opponent_half", []),
+		[],
+		meta
+	)
+	if is_instance_valid(player_ball):
+		player_ball.apply_central_impulse(Vector2(randf_range(-380, 380), randf_range(-260, 260)))
+	if is_instance_valid(enemy_ball):
+		enemy_ball.apply_central_impulse(Vector2(randf_range(-380, 380), randf_range(-260, 260)))
+	_update_stats()
+
+func _spawn_pseudo_hero_ball(hero_id: String, pos: Vector2, team_id: int, item_plan: Array, extra_mods: Array = [], battle_meta: Dictionary = {}) -> Ball:
+	var fighter_index := _find_fighter_index_by_name(hero_id)
+	if fighter_index < 0:
+		return null
+	var ball := _spawn_fighter(FIGHTERS[fighter_index], pos)
+	ball.team_id = team_id
+	
+	_apply_pseudo_hero_mods(ball, item_plan, extra_mods)
+	
+	if team_id == 1:
+		var hp_scale := float(battle_meta.get("hp_scale", 1.0))
+		var damage_scale := float(battle_meta.get("damage_scale", 1.0))
+		if hp_scale < 0.999:
+			ball.max_hp = maxf(8.0, ball.max_hp * hp_scale)
+			ball.current_hp = minf(ball.current_hp, ball.max_hp)
+		if damage_scale < 0.999:
+			ball.weapon_damage = maxf(0.5, ball.weapon_damage * damage_scale)
+			ball.dash_damage = maxf(0.5, ball.dash_damage * damage_scale)
+			ball.sigil_damage = maxf(0.5, ball.sigil_damage * damage_scale)
+			ball.death_slash_damage = maxf(0.5, ball.death_slash_damage * damage_scale)
+			ball.hermit_gaze_tick_damage = maxf(0.2, ball.hermit_gaze_tick_damage * damage_scale)
+			ball.sun_aura_damage_per_second = maxf(1.0, ball.sun_aura_damage_per_second * damage_scale)
+			ball.hanged_thread_damage = maxf(0.2, ball.hanged_thread_damage * damage_scale)
+			ball.moon_afterimage_damage = maxf(0.5, ball.moon_afterimage_damage * damage_scale)
+			ball.laser_damage = maxf(0.01, ball.laser_damage * damage_scale)
+			if ball.is_chariot_type:
+				ball.contact_damage_base = ball.dash_damage
+		ball._update_hp_display()
+	return ball
+
+func _apply_pseudo_hero_mods(ball: Ball, item_plan: Array, extra_mods: Array = []) -> void:
+	if not is_instance_valid(ball):
+		return
+	var mod_ids: Array[String] = []
+	# From grid
+	for entry in item_plan:
+		var item_id := str(entry.get("item_id", ""))
+		if item_id == "":
+			continue
+		var category := str(entry.get("category", ""))
+		if category == "hero_mod":
+			mod_ids.append(item_id)
+	# From equipment slots
+	for entry in extra_mods:
+		var item_id := str(entry.get("item_id", ""))
+		if item_id != "":
+			mod_ids.append(item_id)
+	ball.set_runtime_contact_mods(mod_ids)
+
+func _pick_random_pseudo_enemy_hero() -> String:
+	var early_pool := ["Justice", "Hermit", "Magician", "Strength"]
+	var full_pool: Array[String] = []
+	if pseudo_run_state.round_index <= 2:
+		for hero_id in early_pool:
+			if hero_id != pseudo_run_state.player_hero_id and _find_fighter_index_by_name(hero_id) >= 0:
+				full_pool.append(hero_id)
+	if full_pool.is_empty():
+		for fighter in FIGHTERS:
+			var hero_id := str(fighter.get("name", ""))
+			if hero_id == "" or hero_id == pseudo_run_state.player_hero_id:
+				continue
+			full_pool.append(hero_id)
+	if full_pool.is_empty():
+		return pseudo_run_state.player_hero_id
+	return full_pool[randi() % full_pool.size()]
+
+func _spawn_pseudo_fixture_from_plan(fixture_plan: Dictionary) -> void:
+	if str(fixture_plan.get("category", "")) != "arena_fixture":
+		return
+	var body = StaticBody2D.new()
+	body.position = Vector2.ZERO
+	body.collision_layer = 4
+	body.collision_mask = 0
+	body.add_to_group("pseudo_fixture")
+	body.set_meta("item_id", str(fixture_plan.get("item_id", "")))
+	body.set_meta("team_id", int(fixture_plan.get("team_id", 0)))
+	var tint := Color(0.42, 0.72, 0.92, 0.92) if int(fixture_plan.get("team_id", 0)) == 0 else Color(0.94, 0.46, 0.46, 0.92)
+	var glow := tint.lightened(0.28)
+	var cell_size := CombatDirector.GRID_CELL_SIZE * 0.78
+	for cell_center in fixture_plan.get("cell_centers", []):
+		var local_center := Vector2(cell_center)
+		var shape = CollisionShape2D.new()
+		var rect = RectangleShape2D.new()
+		rect.size = cell_size
+		shape.shape = rect
+		shape.position = local_center
+		body.add_child(shape)
+		var poly = Polygon2D.new()
+		poly.position = local_center
+		poly.color = tint
+		poly.polygon = PackedVector2Array([
+			Vector2(-cell_size.x * 0.5, -cell_size.y * 0.5),
+			Vector2(cell_size.x * 0.5, -cell_size.y * 0.5),
+			Vector2(cell_size.x * 0.5, cell_size.y * 0.5),
+			Vector2(-cell_size.x * 0.5, cell_size.y * 0.5),
+		])
+		body.add_child(poly)
+		var outline = Line2D.new()
+		outline.default_color = glow
+		outline.width = 2.0
+		outline.closed = true
+		outline.points = PackedVector2Array([
+			Vector2(-cell_size.x * 0.5, -cell_size.y * 0.5),
+			Vector2(cell_size.x * 0.5, -cell_size.y * 0.5),
+			Vector2(cell_size.x * 0.5, cell_size.y * 0.5),
+			Vector2(-cell_size.x * 0.5, cell_size.y * 0.5),
+		])
+		body.add_child(outline)
+	arena_node.add_child(body)
+
+func _collect_pseudo_fixture_rewards() -> String:
+	var earned_gold := 0
+	for child in arena_node.get_children():
+		if not child.is_in_group("pseudo_fixture"):
+			continue
+		var fixture := child as StaticBody2D
+		if fixture == null:
+			continue
+		if str(fixture.get_meta("item_id", "")) != "coin_ladybug":
+			continue
+		var pending_count := int(fixture.get_meta("coin_pending_0", 0))
+		for _roll_index in range(pending_count):
+			if randf() < 0.5:
+				earned_gold += 1
+	if earned_gold > 0:
+		pseudo_run_state.add_gold(earned_gold)
+		return "投币瓢虫在这场自测后产出 %d 金。" % earned_gold
+	return ""
+
+func _find_fighter_index_by_name(fighter_name: String) -> int:
+	for index in range(FIGHTERS.size()):
+		if str(FIGHTERS[index].get("name", "")) == fighter_name:
+			return index
+	return -1
+
+func _return_from_pseudo_self_test() -> void:
+	pseudo_in_self_test = false
+	_cleanup_finished_match()
+	var previous_status := pseudo_build_status_text
+	var payout := pseudo_run_state.begin_shop_round()
+	pseudo_shop_system.refill_shop(pseudo_run_state)
+	var status_parts: PackedStringArray = []
+	if previous_status != "":
+		status_parts.append(previous_status)
+	status_parts.append("新回合开始：获得 %d 金，商店已刷新。" % payout)
+	pseudo_build_status_text = "\n".join(status_parts)
+	_show_shop_build_phase()
+
 func _ready() -> void:
 	Engine.time_scale = 1.0
+	DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
 	_build_arena()
 	_style_hud()
+	_bootstrap_pseudo_pvp_foundation()
 	_show_menu()
+
+func _bootstrap_pseudo_pvp_foundation() -> void:
+	pseudo_run_state = RunState.new()
+	pseudo_combat_director = CombatDirector.new()
+	pseudo_shop_system = ShopSystem.new()
+	pseudo_item_catalog = ItemCatalog.get_all_items()
+	if pseudo_item_catalog.is_empty():
+		printerr("[PseudoPvp] Item catalog is empty")
 
 func _physics_process(delta: float) -> void:
 	if state != State.FIGHTING or not match_active:
@@ -981,8 +1761,24 @@ func _input(event: InputEvent) -> void:
 		if event.is_action_pressed("ui_accept") and not FIGHTERS.is_empty():
 			_on_fighter_picked(menu_fighter_index)
 			return
+	if state == State.SHOP_BUILD and is_instance_valid(menu_node):
+		if event is InputEventKey:
+			var build_key := event as InputEventKey
+			if build_key.pressed and not build_key.echo:
+				if build_key.physical_keycode == KEY_R and pseudo_pending_shop_entry_id != "":
+					_rotate_pending_pseudo_item()
+					return
+				if build_key.physical_keycode == KEY_ESCAPE and pseudo_pending_shop_entry_id != "":
+					pseudo_pending_shop_entry_id = ""
+					pseudo_pending_rotation = 0
+					pseudo_build_status_text = "已取消当前背包选中。"
+					_build_shop_build_ui()
+					return
 	if event.is_action_pressed("ui_accept") and state == State.FIGHTING and not match_active:
-		_show_menu()
+		if pseudo_in_self_test:
+			_return_from_pseudo_self_test()
+		else:
+			_show_menu()
 		return
 	if state != State.FIGHTING or not run_active or not match_active:
 		return
@@ -1290,6 +2086,8 @@ func _cleanup_finished_match(preserve_ball: Ball = null) -> void:
 
 func _free_menu() -> void:
 	menu_preview_ball = null
+	pseudo_tooltip_panel = null
+	pseudo_tooltip_body_label = null
 	if is_instance_valid(menu_node):
 		menu_node.queue_free()
 	menu_node = null
@@ -1388,6 +2186,13 @@ func _show_menu() -> void:
 	_cancel_skill_targeting()
 	Engine.time_scale = 1.0
 	state = State.MENU
+	pseudo_run_active = false
+	pseudo_in_self_test = false
+	pseudo_pending_shop_entry_id = ""
+	pseudo_pending_rotation = 0
+	pseudo_build_status_text = ""
+	pseudo_hover_item_id = ""
+	pseudo_run_state = RunState.new()
 	pick_left = -1
 	pick_right = -1
 	match_time = 0.0
@@ -1416,7 +2221,7 @@ func _show_menu() -> void:
 	_build_main_menu_ui()
 
 func _on_fighter_picked(index: int) -> void:
-	_start_run(index)
+	_start_pseudo_run(index)
 
 func _on_ffa_pressed() -> void:
 	_start_ffa()
@@ -2254,6 +3059,10 @@ func _configure_fighter_ball(ball: Ball, fighter: Dictionary, include_ai: bool =
 	ball.weapon_hit_cooldown = fighter["weapon_hit_cooldown"]
 	ball.max_hp = fighter["max_hp"]
 	ball.current_hp = fighter["max_hp"]
+	ball.contact_damage_base = 0.0
+	ball.contact_damage_bonus = 0.0
+	if ball.is_chariot_type:
+		ball.contact_damage_base = ball.dash_damage
 	ball.scaling_mode = fighter["scaling_mode"]
 	ball.damage_per_hit_increase = fighter["damage_per_hit_increase"]
 	ball.speed_per_hit_increase = fighter["speed_per_hit_increase"]
@@ -2363,6 +3172,8 @@ func _configure_fighter_ball(ball: Ball, fighter: Dictionary, include_ai: bool =
 		if "ai_behavior" in fighter:
 			ai.behavior_mode = fighter["ai_behavior"]
 		ball.add_child(ai)
+	if ball.is_chariot_type:
+		ball.contact_damage_base = ball.dash_damage
 	
 	ball._update_visuals()
 	ball._update_hp_display()
@@ -2611,6 +3422,19 @@ func _build_player_stats(ball: Ball) -> String:
 	return "\n".join(lines)
 
 func _update_stats() -> void:
+	if state == State.SHOP_BUILD and pseudo_run_active:
+		var placed_count := pseudo_run_state.player_board.placed_items.size()
+		var backpack_count := pseudo_run_state.backpack_items.size()
+		var equipped_count := pseudo_run_state.equipped_hero_items.size()
+		left_stats.text = "主将：%s\n金币：%d\n奖杯：%d / %d\n生命：%d" % [
+			_get_localized_fighter_name(pseudo_run_state.player_hero_id),
+			pseudo_run_state.gold,
+			pseudo_run_state.trophies,
+			RunState.TARGET_TROPHIES,
+			pseudo_run_state.hearts,
+		]
+		right_stats.text = "已摆放：%d\n背包：%d\n已装备：%d\n环境件会在战斗里生成碰撞体。\n主将装备已改为背包/装备栏流转。" % [placed_count, backpack_count, equipped_count]
+		return
 	if run_active and is_instance_valid(run_player_ball):
 		left_stats.text = _build_player_stats(run_player_ball)
 		var enemy_lines: PackedStringArray = [_ui_text("stage", [run_stage])]
@@ -2641,6 +3465,23 @@ func _on_ball_died(_dead_ball: Ball) -> void:
 	for ball in balls:
 		if is_instance_valid(ball) and not ball.is_dead:
 			alive.append(ball)
+	if pseudo_in_self_test:
+		if alive.size() > 1:
+			return
+		match_active = false
+		var pseudo_winner: Ball = alive[0] if alive.size() == 1 else null
+		var reward_text := _collect_pseudo_fixture_rewards()
+		if pseudo_winner == null:
+			result_label.text = "自测结果：平局"
+		elif pseudo_winner.team_id == 0:
+			result_label.text = "自测结果：己方胜利"
+		else:
+			result_label.text = "自测结果：镜像对手胜利"
+		pseudo_build_status_text = reward_text if reward_text != "" else "已返回准备阶段，可以继续调整半场布局。"
+		restart_label.text = "按 Enter 返回准备阶段"
+		restart_label.visible = true
+		call_deferred("_cleanup_finished_match", pseudo_winner)
+		return
 	if run_active:
 		var player_alive = is_instance_valid(run_player_ball) and not run_player_ball.is_dead
 		var enemy_alive = false

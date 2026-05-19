@@ -1,10 +1,10 @@
 extends RefCounted
 class_name BoardState
 
-const DEFAULT_WIDTH := 6
-const DEFAULT_HEIGHT := 8
-const DEFAULT_ACTIVE_WIDTH := 4
-const DEFAULT_ACTIVE_HEIGHT := 6
+const DEFAULT_WIDTH := 8
+const DEFAULT_HEIGHT := 16
+const DEFAULT_ACTIVE_WIDTH := 8
+const DEFAULT_ACTIVE_HEIGHT := 16
 
 var width: int
 var height: int

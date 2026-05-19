@@ -972,29 +972,32 @@ func _build_shop_build_ui() -> void:
 
 	var hero_name := _get_localized_fighter_name(pseudo_run_state.player_hero_id)
 	var viewport_size := get_viewport_rect().size
-	var compact_scale: float = clampf(minf(viewport_size.x / 1600.0, viewport_size.y / 900.0), 0.78, 1.0)
-	var panel_gap := int(round(18.0 * compact_scale))
-	var section_margin := int(round(24.0 * compact_scale))
-	var board_columns := pseudo_run_state.player_board.width
-	var board_rows := pseudo_run_state.player_board.height
-	var shop_panel_width := int(clampf(viewport_size.x * 0.26, 250.0, 360.0))
-	var side_panel_width := int(clampf(viewport_size.x * 0.20, 220.0, 300.0))
-	var board_available_width := viewport_size.x - section_margin * 2 - shop_panel_width - side_panel_width - panel_gap * 2 - 32
-	var board_available_height := viewport_size.y - int(round(300.0 * compact_scale))
-	var grid_h_gap := int(round(6.0 * compact_scale))
-	var grid_v_gap := int(round(6.0 * compact_scale))
-	var cell_width := int(clampf((board_available_width - grid_h_gap * max(0, board_columns - 1)) / max(1, board_columns), 54.0, 100.0))
-	var cell_height := int(clampf((board_available_height - grid_v_gap * max(0, board_rows - 1)) / max(1, board_rows), 40.0, 64.0))
+	var compact_scale: float = clampf(minf(viewport_size.x / 1600.0, viewport_size.y / 900.0), 0.65, 1.0)
+	var panel_gap := int(round(10.0 * compact_scale))
+	var section_margin := int(round(14.0 * compact_scale))
+	var board_columns: int = 8
+	var board_rows: int = 16
+	var shop_panel_width := int(clampf(viewport_size.x * 0.16, 170.0, 250.0))
+	var side_panel_width := int(clampf(viewport_size.x * 0.13, 150.0, 220.0))
+	var board_available_width := viewport_size.x - section_margin * 2 - shop_panel_width - side_panel_width - panel_gap * 2 - 12
+	var board_available_height := viewport_size.y - int(round(130.0 * compact_scale))
+	var grid_h_gap := 1
+	var grid_v_gap := 1
+	var cell_raw_width: float = float(board_available_width - grid_h_gap * max(0, board_columns - 1)) / float(max(1, board_columns))
+	var cell_raw_height: float = float(board_available_height - grid_v_gap * max(0, board_rows - 1)) / float(max(1, board_rows))
+	var cell_sz: int = int(clampf(minf(cell_raw_width, cell_raw_height), 16.0, 38.0))
+	var cell_width: int = cell_sz
+	var cell_height: int = cell_sz
 
 	var title = Label.new()
 	title.text = "准备阶段"
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title.set_anchors_preset(Control.PRESET_TOP_WIDE)
 	title.offset_left = section_margin
-	title.offset_top = 12
+	title.offset_top = 6
 	title.offset_right = -section_margin
-	title.offset_bottom = 12 + int(round(44.0 * compact_scale))
-	_style_label(title, int(round(34.0 * compact_scale)), UI_TEXT_COLOR, 5)
+	title.offset_bottom = 6 + int(round(32.0 * compact_scale))
+	_style_label(title, int(round(28.0 * compact_scale)), UI_TEXT_COLOR, 5)
 	menu_node.add_child(title)
 
 	var sub = Label.new()
@@ -1009,32 +1012,32 @@ func _build_shop_build_ui() -> void:
 	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	sub.set_anchors_preset(Control.PRESET_TOP_WIDE)
 	sub.offset_left = section_margin
-	sub.offset_top = 52
+	sub.offset_top = 38
 	sub.offset_right = -section_margin
-	sub.offset_bottom = 52 + int(round(34.0 * compact_scale))
-	_style_label(sub, int(round(18.0 * compact_scale)), UI_MUTED_TEXT_COLOR, 4)
+	sub.offset_bottom = 38 + int(round(24.0 * compact_scale))
+	_style_label(sub, int(round(15.0 * compact_scale)), UI_MUTED_TEXT_COLOR, 4)
 	menu_node.add_child(sub)
 
 	var toolbar = HFlowContainer.new()
 	toolbar.set_anchors_preset(Control.PRESET_TOP_WIDE)
 	toolbar.offset_left = section_margin
-	toolbar.offset_top = 92
+	toolbar.offset_top = 62
 	toolbar.offset_right = -section_margin
-	toolbar.offset_bottom = 92 + int(round(56.0 * compact_scale))
-	toolbar.add_theme_constant_override("separation", 12)
+	toolbar.offset_bottom = 62 + int(round(38.0 * compact_scale))
+	toolbar.add_theme_constant_override("separation", 8)
 	toolbar.alignment = FlowContainer.ALIGNMENT_CENTER
 	menu_node.add_child(toolbar)
 
 	var reroll_button = Button.new()
 	reroll_button.text = "刷新商店 - %d 金" % RunState.REROLL_COST
-	reroll_button.custom_minimum_size = Vector2(150, int(round(42.0 * compact_scale)))
+	reroll_button.custom_minimum_size = Vector2(130, int(round(34.0 * compact_scale)))
 	reroll_button.pressed.connect(_on_pseudo_reroll_pressed)
 	_style_button(reroll_button, Color(0.65, 0.75, 0.95))
 	toolbar.add_child(reroll_button)
 
 	var rotate_button = Button.new()
 	rotate_button.text = "旋转已选环境件"
-	rotate_button.custom_minimum_size = Vector2(140, int(round(42.0 * compact_scale)))
+	rotate_button.custom_minimum_size = Vector2(120, int(round(34.0 * compact_scale)))
 	rotate_button.disabled = pseudo_pending_shop_entry_id == ""
 	rotate_button.pressed.connect(_rotate_pending_pseudo_item)
 	_style_button(rotate_button, Color(0.70, 0.82, 0.74))
@@ -1042,14 +1045,14 @@ func _build_shop_build_ui() -> void:
 
 	var test_button = Button.new()
 	test_button.text = "挑战随机敌人"
-	test_button.custom_minimum_size = Vector2(150, int(round(42.0 * compact_scale)))
+	test_button.custom_minimum_size = Vector2(130, int(round(34.0 * compact_scale)))
 	test_button.pressed.connect(_start_pseudo_self_test)
 	_style_button(test_button, Color(0.88, 0.72, 0.46))
 	toolbar.add_child(test_button)
 
 	var menu_button = Button.new()
 	menu_button.text = "返回主菜单"
-	menu_button.custom_minimum_size = Vector2(150, int(round(42.0 * compact_scale)))
+	menu_button.custom_minimum_size = Vector2(130, int(round(34.0 * compact_scale)))
 	menu_button.pressed.connect(_show_menu)
 	_style_button(menu_button, Color(0.78, 0.68, 0.68))
 	toolbar.add_child(menu_button)
@@ -1059,17 +1062,17 @@ func _build_shop_build_ui() -> void:
 	status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	status.set_anchors_preset(Control.PRESET_TOP_WIDE)
 	status.offset_left = section_margin
-	status.offset_top = 156
+	status.offset_top = 104
 	status.offset_right = -section_margin
-	status.offset_bottom = 156 + int(round(56.0 * compact_scale))
+	status.offset_bottom = 104 + int(round(30.0 * compact_scale))
 	status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_style_label(status, int(round(16.0 * compact_scale)), UI_TEXT_COLOR, 3)
+	_style_label(status, int(round(14.0 * compact_scale)), UI_TEXT_COLOR, 3)
 	menu_node.add_child(status)
 
 	var layout = HBoxContainer.new()
 	layout.set_anchors_preset(Control.PRESET_FULL_RECT)
 	layout.offset_left = section_margin
-	layout.offset_top = 228
+	layout.offset_top = 140
 	layout.offset_right = -section_margin
 	layout.offset_bottom = -section_margin
 	layout.add_theme_constant_override("separation", panel_gap)
@@ -1094,20 +1097,20 @@ func _build_shop_build_ui() -> void:
 	var shop_title = Label.new()
 	shop_title.text = "商店"
 	shop_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	shop_title.custom_minimum_size = Vector2(0, 30)
-	_style_label(shop_title, 24, UI_TEXT_COLOR, 4)
+	shop_title.custom_minimum_size = Vector2(0, 24)
+	_style_label(shop_title, 20, UI_TEXT_COLOR, 4)
 	shop_root.add_child(shop_title)
 
 	for entry in pseudo_run_state.shop_entries:
 		var item_id := str(entry.get("item_id", ""))
 		var item_def := ItemCatalog.get_item(item_id)
 		var row = HBoxContainer.new()
-		row.add_theme_constant_override("separation", 8)
+		row.add_theme_constant_override("separation", 6)
 		shop_root.add_child(row)
 
 		var entry_button = Button.new()
 		entry_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		entry_button.custom_minimum_size = Vector2(0, int(round(74.0 * compact_scale)))
+		entry_button.custom_minimum_size = Vector2(0, int(round(54.0 * compact_scale)))
 		entry_button.text = _build_pseudo_shop_entry_text(entry, item_def)
 		entry_button.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		entry_button.disabled = bool(entry.get("sold", false))
@@ -1118,7 +1121,7 @@ func _build_shop_build_ui() -> void:
 		row.add_child(entry_button)
 
 		var lock_button = Button.new()
-		lock_button.custom_minimum_size = Vector2(64, int(round(74.0 * compact_scale)))
+		lock_button.custom_minimum_size = Vector2(56, int(round(54.0 * compact_scale)))
 		lock_button.text = "锁定" if not pseudo_run_state.is_entry_locked(str(entry.get("entry_id", ""))) else "已锁"
 		lock_button.disabled = bool(entry.get("sold", false))
 		lock_button.pressed.connect(_on_pseudo_lock_toggled.bind(str(entry.get("entry_id", ""))))
@@ -1136,47 +1139,48 @@ func _build_shop_build_ui() -> void:
 
 	var board_root = VBoxContainer.new()
 	board_root.set_anchors_preset(Control.PRESET_FULL_RECT)
-	board_root.add_theme_constant_override("separation", 10)
+	board_root.add_theme_constant_override("separation", 5)
 	board_panel.add_child(board_root)
 
 	var board_title = Label.new()
 	board_title.text = "半场网格"
 	board_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	board_title.custom_minimum_size = Vector2(0, 30)
-	_style_label(board_title, 24, UI_TEXT_COLOR, 4)
+	board_title.custom_minimum_size = Vector2(0, 22)
+	_style_label(board_title, 20, UI_TEXT_COLOR, 4)
 	board_root.add_child(board_title)
 
 	var board_hint = Label.new()
 	board_hint.text = "环境件：先在背包里选中，再点网格放置。主将装备：在背包里直接装备。点已放置地块可收回背包。"
 	board_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	board_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	board_hint.custom_minimum_size = Vector2(0, 42)
-	_style_label(board_hint, 15, UI_MUTED_TEXT_COLOR, 3)
+	board_hint.custom_minimum_size = Vector2(0, 30)
+	_style_label(board_hint, 13, UI_MUTED_TEXT_COLOR, 3)
 	board_root.add_child(board_hint)
 
 	var grid = GridContainer.new()
-	grid.columns = pseudo_run_state.player_board.width
+	grid.columns = board_columns
 	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	grid.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	grid.add_theme_constant_override("h_separation", grid_h_gap)
 	grid.add_theme_constant_override("v_separation", grid_v_gap)
 	board_root.add_child(grid)
 
-	for y in range(pseudo_run_state.player_board.height):
-		for x in range(pseudo_run_state.player_board.width):
+	for y in range(board_rows):
+		for x in range(board_columns):
 			var cell := Vector2i(x, y)
 			var cell_button = Button.new()
 			cell_button.custom_minimum_size = Vector2(cell_width, cell_height)
-			cell_button.text = _get_pseudo_board_cell_label(cell)
 			cell_button.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			var unlocked := pseudo_run_state.player_board.is_cell_unlocked(cell)
+			cell_button.text = _get_pseudo_board_cell_label(cell)
 			cell_button.pressed.connect(_on_pseudo_board_cell_pressed.bind(cell))
 			cell_button.mouse_entered.connect(_on_pseudo_board_cell_hovered.bind(cell))
 			cell_button.mouse_exited.connect(_clear_pseudo_hover_item)
-			if pseudo_run_state.player_board.is_cell_unlocked(cell):
-				_style_button(cell_button, Color(0.44, 0.56, 0.70))
+			if unlocked:
+				_style_grid_cell(cell_button, Color(0.44, 0.56, 0.70))
 			else:
 				cell_button.disabled = true
-				_style_button(cell_button, Color(0.28, 0.28, 0.32))
+				_style_grid_cell(cell_button, Color(0.18, 0.19, 0.22))
 			grid.add_child(cell_button)
 
 	var side_panel = PanelContainer.new()
@@ -1192,14 +1196,14 @@ func _build_shop_build_ui() -> void:
 
 	var side_root = VBoxContainer.new()
 	side_root.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	side_root.add_theme_constant_override("separation", 10)
+	side_root.add_theme_constant_override("separation", 6)
 	side_scroll.add_child(side_root)
 
 	var equip_title = Label.new()
 	equip_title.text = "主将装备"
 	equip_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	equip_title.custom_minimum_size = Vector2(0, 28)
-	_style_label(equip_title, 20, UI_TEXT_COLOR, 4)
+	equip_title.custom_minimum_size = Vector2(0, 22)
+	_style_label(equip_title, 17, UI_TEXT_COLOR, 4)
 	side_root.add_child(equip_title)
 
 	if pseudo_run_state.equipped_hero_items.is_empty():
@@ -1207,14 +1211,14 @@ func _build_shop_build_ui() -> void:
 		empty_equip.text = "暂无已装备道具"
 		empty_equip.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		empty_equip.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		_style_label(empty_equip, 14, UI_MUTED_TEXT_COLOR, 3)
+		_style_label(empty_equip, 12, UI_MUTED_TEXT_COLOR, 3)
 		side_root.add_child(empty_equip)
 	else:
 		for equipped_entry in pseudo_run_state.equipped_hero_items:
 			var equipped_item_id := str(equipped_entry.get("item_id", ""))
 			var equipped_def := ItemCatalog.get_item(equipped_item_id)
 			var equipped_button = Button.new()
-			equipped_button.custom_minimum_size = Vector2(0, int(round(58.0 * compact_scale)))
+			equipped_button.custom_minimum_size = Vector2(0, int(round(42.0 * compact_scale)))
 			equipped_button.text = _build_pseudo_inventory_item_text(equipped_entry, equipped_def, true)
 			equipped_button.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 			equipped_button.pressed.connect(_on_pseudo_equipped_item_pressed.bind(str(equipped_entry.get("inventory_id", ""))))
@@ -1226,22 +1230,22 @@ func _build_shop_build_ui() -> void:
 	var backpack_title = Label.new()
 	backpack_title.text = "背包"
 	backpack_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	backpack_title.custom_minimum_size = Vector2(0, 28)
-	_style_label(backpack_title, 20, UI_TEXT_COLOR, 4)
+	backpack_title.custom_minimum_size = Vector2(0, 22)
+	_style_label(backpack_title, 17, UI_TEXT_COLOR, 4)
 	side_root.add_child(backpack_title)
 
 	if pseudo_run_state.backpack_items.is_empty():
 		var empty_backpack = Label.new()
 		empty_backpack.text = "背包为空"
 		empty_backpack.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		_style_label(empty_backpack, 14, UI_MUTED_TEXT_COLOR, 3)
+		_style_label(empty_backpack, 12, UI_MUTED_TEXT_COLOR, 3)
 		side_root.add_child(empty_backpack)
 	else:
 		for backpack_entry in pseudo_run_state.backpack_items:
 			var backpack_item_id := str(backpack_entry.get("item_id", ""))
 			var backpack_def := ItemCatalog.get_item(backpack_item_id)
 			var backpack_button = Button.new()
-			backpack_button.custom_minimum_size = Vector2(0, int(round(62.0 * compact_scale)))
+			backpack_button.custom_minimum_size = Vector2(0, int(round(44.0 * compact_scale)))
 			backpack_button.text = _build_pseudo_inventory_item_text(backpack_entry, backpack_def, false)
 			backpack_button.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 			backpack_button.pressed.connect(_on_pseudo_backpack_item_pressed.bind(str(backpack_entry.get("inventory_id", ""))))
@@ -1523,17 +1527,17 @@ func _on_pseudo_board_cell_pressed(cell: Vector2i) -> void:
 
 func _get_pseudo_board_cell_label(cell: Vector2i) -> String:
 	if not pseudo_run_state.player_board.is_cell_unlocked(cell):
-		return "未解锁"
+		return ""
 	var entry := pseudo_run_state.player_board.get_entry_at(cell)
 	if entry.is_empty():
-		return "[%d,%d]" % [cell.x + 1, cell.y + 1]
+		return ""
 	var item_def := ItemCatalog.get_item(str(entry.get("item_id", "")))
 	if item_def.is_empty():
 		return "?"
 	var origin := BoardState._read_cell(entry.get("origin", Vector2i.ZERO))
 	if origin == cell:
 		var item_name := str(item_def.get("name", "道具"))
-		return item_name.substr(0, mini(item_name.length(), 4))
+		return item_name.substr(0, mini(item_name.length(), 2))
 	return "■"
 
 func _start_pseudo_self_test() -> void:
@@ -1995,8 +1999,8 @@ func _style_label(control: Control, font_size: int, font_color: Color, outline_s
 	control.add_theme_color_override("font_outline_color", UI_OUTLINE_COLOR)
 
 func _style_button(button: Button, accent: Color) -> void:
-	button.add_theme_font_size_override("font_size", 20)
-	button.add_theme_constant_override("outline_size", 3)
+	button.add_theme_font_size_override("font_size", 16)
+	button.add_theme_constant_override("outline_size", 2)
 	button.add_theme_color_override("font_color", UI_TEXT_COLOR)
 	button.add_theme_color_override("font_outline_color", UI_OUTLINE_COLOR)
 	button.add_theme_stylebox_override("normal", _make_button_style(UI_PANEL_COLOR, accent))
@@ -2007,19 +2011,45 @@ func _style_button(button: Button, accent: Color) -> void:
 func _make_button_style(fill_color: Color, border_color: Color) -> StyleBoxFlat:
 	var style = StyleBoxFlat.new()
 	style.bg_color = fill_color
-	style.border_width_left = 3
-	style.border_width_top = 3
-	style.border_width_right = 3
-	style.border_width_bottom = 3
+	style.border_width_left = 2
+	style.border_width_top = 2
+	style.border_width_right = 2
+	style.border_width_bottom = 2
 	style.border_color = border_color
-	style.corner_radius_top_left = 12
-	style.corner_radius_top_right = 12
-	style.corner_radius_bottom_right = 12
-	style.corner_radius_bottom_left = 12
-	style.content_margin_left = 14
-	style.content_margin_right = 14
-	style.content_margin_top = 8
-	style.content_margin_bottom = 8
+	style.corner_radius_top_left = 8
+	style.corner_radius_top_right = 8
+	style.corner_radius_bottom_right = 8
+	style.corner_radius_bottom_left = 8
+	style.content_margin_left = 8
+	style.content_margin_right = 8
+	style.content_margin_top = 4
+	style.content_margin_bottom = 4
+	return style
+
+func _style_grid_cell(button: Button, accent: Color) -> void:
+	button.add_theme_font_size_override("font_size", 10)
+	button.add_theme_color_override("font_color", UI_TEXT_COLOR)
+	button.add_theme_stylebox_override("normal", _make_grid_cell_style(UI_PANEL_COLOR, accent))
+	button.add_theme_stylebox_override("hover", _make_grid_cell_style(UI_PANEL_COLOR.lightened(0.08), accent.lightened(0.15)))
+	button.add_theme_stylebox_override("pressed", _make_grid_cell_style(UI_PANEL_COLOR.darkened(0.08), accent))
+	button.add_theme_stylebox_override("focus", _make_grid_cell_style(UI_PANEL_COLOR, accent.lightened(0.2)))
+
+func _make_grid_cell_style(fill_color: Color, border_color: Color) -> StyleBoxFlat:
+	var style = StyleBoxFlat.new()
+	style.bg_color = fill_color
+	style.border_width_left = 1
+	style.border_width_top = 1
+	style.border_width_right = 1
+	style.border_width_bottom = 1
+	style.border_color = border_color
+	style.corner_radius_top_left = 0
+	style.corner_radius_top_right = 0
+	style.corner_radius_bottom_right = 0
+	style.corner_radius_bottom_left = 0
+	style.content_margin_left = 1
+	style.content_margin_right = 1
+	style.content_margin_top = 1
+	style.content_margin_bottom = 1
 	return style
 
 func _get_ffa_positions(count: int) -> Array[Vector2]:

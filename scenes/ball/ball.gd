@@ -222,7 +222,7 @@ const POCKET_ORBIT_MAX_SPEED_BONUS: float = 1.6
 # Laser properties
 var is_laser_type: bool = false
 var laser_points: Array[Vector2] = []
-var laser_damage: float = 0.05 # Continuous damage per frame
+var laser_damage: float = 0.06
 var laser_color: Color = Color(1, 0, 0, 0.8)
 var laser_prism_root_duration: float = 0.12
 var laser_prism_root_cooldown: float = 0.55
@@ -1601,8 +1601,13 @@ func _physics_process(delta: float) -> void:
 		var vine_index := 0
 		while vine_index < _vine_hook_bindings.size():
 			_vine_hook_bindings[vine_index]["ttl"] = maxf(0.0, float(_vine_hook_bindings[vine_index].get("ttl", 0.0)) - delta)
-			var bound_target: Ball = _vine_hook_bindings[vine_index].get("target") as Ball
-			if float(_vine_hook_bindings[vine_index].get("ttl", 0.0)) <= 0.0 or not is_instance_valid(bound_target) or bound_target.is_dead:
+			var raw_target = _vine_hook_bindings[vine_index].get("target")
+			var ttl_expired := float(_vine_hook_bindings[vine_index].get("ttl", 0.0)) <= 0.0
+			if ttl_expired or not is_instance_valid(raw_target):
+				_vine_hook_bindings.remove_at(vine_index)
+				continue
+			var bound_target: Ball = raw_target as Ball
+			if bound_target.is_dead:
 				_vine_hook_bindings.remove_at(vine_index)
 			else:
 				vine_index += 1
@@ -3231,8 +3236,11 @@ func _draw() -> void:
 			draw_circle(ember_pos, 3.0, Color(1.0, 0.8, 0.2, 0.8))
 	if not _vine_hook_bindings.is_empty():
 		for vine in _vine_hook_bindings:
-			var vine_target: Ball = vine.get("target") as Ball
-			if not is_instance_valid(vine_target) or vine_target.is_dead:
+			var raw_vine_target = vine.get("target")
+			if not is_instance_valid(raw_vine_target):
+				continue
+			var vine_target: Ball = raw_vine_target as Ball
+			if vine_target.is_dead:
 				continue
 			var duration := maxf(0.001, float(vine.get("duration", vine_hook_pin_duration)))
 			var life_ratio := clampf(float(vine.get("ttl", 0.0)) / duration, 0.0, 1.0)

@@ -79,8 +79,25 @@ func _physics_process(delta: float) -> void:
 		var desired_velocity: Vector2 = to_target.normalized() * move_speed
 		_velocity = _velocity.move_toward(desired_velocity, acceleration * delta)
 	global_position += _velocity * delta
+	_clamp_to_arena()
 	_try_attach_to_enemy()
 	queue_redraw()
+
+func _clamp_to_arena() -> void:
+	var left := -350.0
+	var right := 350.0
+	var top := -350.0
+	var bottom := 350.0
+	# Try to find actual boundaries if they exist
+	var boundaries = get_tree().get_nodes_in_group("arena_boundary")
+	if not boundaries.is_empty():
+		# This is a bit expensive for every spawnling, so we use a simplified version
+		# based on the standard 700x700 arena if we can't easily find GameManager
+		pass
+	
+	var margin := ball_radius
+	global_position.x = clampf(global_position.x, left + margin, right - margin)
+	global_position.y = clampf(global_position.y, top + margin, bottom - margin)
 
 func apply_forced_freeze(duration: float, release_impulse: Vector2 = Vector2.ZERO) -> void:
 	if duration <= 0.0 or is_dead:

@@ -297,7 +297,7 @@ var _titan_slam_rings: Array[Dictionary] = []
 var is_hermit_type: bool = false
 var hermit_gaze_range: float = 250.0
 var hermit_gaze_arc: float = 0.96
-var hermit_gaze_rotation_period: float = 10.0
+var hermit_gaze_rotation_period: float = 14.0
 var hermit_gaze_freeze_duration: float = 3.0
 var hermit_gaze_tick_damage: float = 1.0
 var hermit_gaze_tick_interval: float = 0.3
@@ -414,7 +414,7 @@ var _empress_spawn_timer: float = 0.0
 # Hanged Man properties
 var is_hanged_man_type: bool = false
 var hanged_thread_duration: float = 6.0
-var hanged_thread_max_count: int = 15
+var hanged_thread_max_count: int = 12
 var hanged_thread_damage: float = 1.0
 var hanged_thread_slow: float = 0.30
 var hanged_thread_radius: float = 9.0
@@ -422,17 +422,16 @@ var hanged_thread_max_length: float = 300.0
 var hanged_thread_target_cooldown: float = 0.55
 var hanged_thread_spawn_cooldown_max: float = 0.08
 var _hanged_thread_spawn_cooldown: float = 0.0
-var _last_hanged_anchor: Vector2 = Vector2.ZERO
-var _hanged_thread_segments: Array[Dictionary] = [] # Array of {a: Vector2, b: Vector2, ttl: float}
+var _hanged_thread_segments: Array[Dictionary] = [] # Queue of {a: Vector2}; wall anchor never changes
 var _hanged_thread_hit_timers: Dictionary = {}
 
 # Moon properties
 var is_moon_type: bool = false
 var moon_afterimage_min_speed: float = 40.0
-var moon_afterimage_spacing: float = 26.0
-var moon_afterimage_duration: float = 7.0
-var moon_afterimage_max_count: int = 18
-var moon_afterimage_damage: float = 5.0
+var moon_afterimage_spacing: float = 30.0
+var moon_afterimage_duration: float = 10.0
+var moon_afterimage_max_count: int = 30
+var moon_afterimage_damage: float = 6.5
 var moon_afterimage_root_duration: float = 0.45
 var moon_afterimage_radius: float = 48.0
 var moon_afterimage_target_cooldown: float = 0.9
@@ -451,6 +450,7 @@ var _parry_flash_pos: Vector2 = Vector2.ZERO
 
 func _ready() -> void:
 	current_hp = max_hp
+	lock_rotation = true # 锁定球体自身旋转，防止物理碰撞导致球体乱转
 	if not is_in_group("balls"):
 		add_to_group("balls")
 	if is_emperor_type:
@@ -499,7 +499,6 @@ func apply_forced_freeze(duration: float, release_impulse: Vector2 = Vector2.ZER
 	forced_freeze_timer = maxf(forced_freeze_timer, duration)
 	forced_freeze_release_impulse = release_impulse
 	if not forced_freeze_lock_rotation:
-		lock_rotation = true
 		forced_freeze_lock_rotation = true
 	linear_velocity = Vector2.ZERO
 	angular_velocity = 0.0
@@ -508,20 +507,17 @@ func apply_forced_freeze(duration: float, release_impulse: Vector2 = Vector2.ZER
 func _update_forced_freeze(delta: float) -> bool:
 	if forced_freeze_timer <= 0.0:
 		if forced_freeze_lock_rotation:
-			lock_rotation = false
 			forced_freeze_lock_rotation = false
 		return false
 	forced_freeze_timer = maxf(0.0, forced_freeze_timer - delta)
 	linear_velocity = Vector2.ZERO
 	angular_velocity = 0.0
-	lock_rotation = true
 	sleeping = false
 	queue_redraw()
 	if forced_freeze_timer <= 0.0 and forced_freeze_release_impulse.length_squared() > 0.001 and not is_dead:
 		apply_central_impulse(forced_freeze_release_impulse)
 		forced_freeze_release_impulse = Vector2.ZERO
 	if forced_freeze_timer <= 0.0 and forced_freeze_lock_rotation:
-		lock_rotation = false
 		forced_freeze_lock_rotation = false
 	return true
 
@@ -1155,7 +1151,7 @@ func _trigger_snail_pendulum_slam() -> void:
 		snail_pendulum_idle_time = 0.0
 		return
 	var slam_point := target.global_position + Vector2(0.0, -target.ball_radius - ball_radius - 8.0)
-	global_position = slam_point
+	global_position = _clamp_point_to_arena(slam_point, ball_radius)
 	linear_velocity = Vector2(0.0, 900.0)
 	for other_node in get_tree().get_nodes_in_group("balls"):
 		if not (other_node is Ball):
@@ -1736,7 +1732,8 @@ func _physics_process(delta: float) -> void:
 				
 				# Force victim to follow
 				var target_pos = global_position + (grabbed_victim.global_position - global_position).normalized() * (ball_radius * 2.1)
-				grabbed_victim.global_position = grabbed_victim.global_position.lerp(target_pos, 0.3)
+				var clamped_target_pos := grabbed_victim._clamp_point_to_arena(target_pos, grabbed_victim.ball_radius)
+				grabbed_victim.global_position = grabbed_victim.global_position.lerp(clamped_target_pos, 0.3)
 				grabbed_victim.linear_velocity = linear_velocity
 				
 				if grab_timer <= 0.0:
@@ -1826,6 +1823,20 @@ func _physics_process(delta: float) -> void:
 		if _shotgun_timer <= 0:
 			_fire_shotgun()
 			_shotgun_timer = shotgun_cooldown
+			
+	# Global Boundary Clamping
+	if not is_dead:
+		var current_pos := global_position
+		var clamped_pos := _clamp_point_to_arena(current_pos, ball_radius)
+		if current_pos.distance_squared_to(clamped_pos) > 0.1:
+			global_position = clamped_pos
+			# Also reflect the velocity to prevent "rolling" or "sticking" to the wall
+			var push_back_dir = (clamped_pos - current_pos).normalized()
+			if linear_velocity.dot(push_back_dir) < 0:
+				# This means we were moving into the wall. Reflect it back!
+				# We use a slightly reduced bounce (0.8) for this manual safety recovery 
+				# to prevent adding too much energy to the system.
+				linear_velocity = linear_velocity.bounce(push_back_dir) * 0.8
 
 func _fire_shotgun() -> void:
 	var target = _find_nearest_enemy()
@@ -2050,27 +2061,29 @@ func _find_hermit_gaze_target() -> Node2D:
 
 func _get_hermit_gaze_candidates() -> Array[Node2D]:
 	var candidates: Array[Node2D] = []
+	# 检查敌方球体
 	for other in _get_living_enemy_balls():
-		if not _is_hermit_target_available(other):
-			continue
 		if _is_target_inside_hermit_gaze(other, other.ball_radius):
 			candidates.append(other)
+	# 检查女皇的小球
 	for spawnling in _get_enemy_empress_spawnlings():
-		if not _is_hermit_target_available(spawnling):
-			continue
 		if _is_target_inside_hermit_gaze(spawnling, spawnling.ball_radius):
 			candidates.append(spawnling)
 	return candidates
 
 func _is_target_inside_hermit_gaze(target: Node2D, radius: float = 0.0) -> bool:
-	if not _is_hermit_target_available(target):
+	if not _is_hermit_target_valid(target):
 		return false
 	var to_target: Vector2 = target.global_position - global_position
 	var distance: float = to_target.length()
-	if distance <= 0.001 or distance > hermit_gaze_range + radius:
+	if distance > hermit_gaze_range + radius:
 		return false
+	if distance <= maxf(radius, 0.001):
+		return true
+	# 由于球体旋转已锁定且 _hermit_gaze_angle 现在被视为世界空间角度
 	var angle_diff: float = absf(wrapf(to_target.angle() - _hermit_gaze_angle, -PI, PI))
-	return angle_diff <= hermit_gaze_arc * 0.5
+	var angle_margin: float = asin(clampf(radius / distance, 0.0, 1.0))
+	return angle_diff <= hermit_gaze_arc * 0.5 + angle_margin
 
 func _start_hermit_execution(target: Node2D) -> void:
 	_hermit_captured_targets.clear()
@@ -2080,12 +2093,17 @@ func _start_hermit_execution(target: Node2D) -> void:
 	var release_dir := (target.global_position - global_position).normalized()
 	if release_dir.length_squared() <= 0.001:
 		release_dir = Vector2.RIGHT.rotated(_hermit_gaze_angle)
+	# 使用世界坐标系下的角度
 	_hermit_gaze_angle = release_dir.angle()
-	apply_forced_freeze(hermit_gaze_freeze_duration)
+	
+	# 尝试捕捉目标
 	if not _try_capture_hermit_target(target, hermit_gaze_freeze_duration):
 		_hermit_gaze_freeze_timer = 0.0
 		_hermit_gaze_retrigger_timer = hermit_gaze_retrigger_delay * 0.5
 		return
+		
+	# 捕捉成功后，隐者自身才进入冻结状态（处决姿态）
+	apply_forced_freeze(hermit_gaze_freeze_duration)
 	_capture_additional_hermit_targets()
 	queue_redraw()
 
@@ -2154,6 +2172,7 @@ func _hermit_apply_single_target_freeze(target, freeze_duration: float) -> void:
 		return
 	var release_dir: Vector2 = (target.global_position - global_position).normalized()
 	if release_dir.length_squared() <= 0.001:
+		# 使用当前凝视的世界坐标方向
 		release_dir = Vector2.RIGHT.rotated(_hermit_gaze_angle)
 	var release_impulse: Vector2 = release_dir * hermit_gaze_release_impulse
 	if target is Ball:
@@ -2169,6 +2188,9 @@ func _is_hermit_target_available(target) -> bool:
 
 func _is_hermit_target_valid(target) -> bool:
 	if not _is_hermit_target_available(target):
+		return false
+	# 显式排除战场障碍物和墙壁
+	if target is StaticBody2D:
 		return false
 	if target is Ball:
 		return not target.is_dead
@@ -2788,31 +2810,16 @@ func _clear_empress_spawnlings() -> void:
 
 func _spawn_hanged_thread(anchor_pos: Vector2) -> void:
 	_hanged_thread_spawn_cooldown = hanged_thread_spawn_cooldown_max
-	
-	if _last_hanged_anchor != Vector2.ZERO:
-		# Create a fixed segment between last anchor and current anchor
-		var segment = {
-			"a": _last_hanged_anchor,
-			"b": anchor_pos,
-			"ttl": hanged_thread_duration
-		}
-		_hanged_thread_segments.append(segment)
-		
-		while _hanged_thread_segments.size() > hanged_thread_max_count:
-			_hanged_thread_segments.remove_at(0)
-			
-	_last_hanged_anchor = anchor_pos
+	var segment := {
+		"a": anchor_pos
+	}
+	_hanged_thread_segments.append(segment)
+	while _hanged_thread_segments.size() > hanged_thread_max_count:
+		_hanged_thread_segments.remove_at(0)
 	queue_redraw()
 
 func _update_hanged_threads(delta: float) -> void:
 	_tick_hanged_thread_hit_timers(delta)
-	
-	# Tick segment TTLs
-	for i in range(_hanged_thread_segments.size() - 1, -1, -1):
-		_hanged_thread_segments[i]["ttl"] -= delta
-		if _hanged_thread_segments[i]["ttl"] <= 0.0:
-			_hanged_thread_segments.remove_at(i)
-	
 	_check_hanged_thread_hits(delta)
 
 func _tick_hanged_thread_hit_timers(delta: float) -> void:
@@ -2834,7 +2841,8 @@ func _check_hanged_thread_hits(delta: float) -> void:
 		var touched_count: int = 0
 		var first_hit_result = null
 		for seg in _hanged_thread_segments:
-			var result: Array = _dist_to_segment_with_closest(other.global_position, seg["a"], seg["b"])
+			var ball_attach: Vector2 = _get_hanged_thread_ball_attach_point(seg["a"])
+			var result: Array = _dist_to_segment_with_closest(other.global_position, seg["a"], ball_attach)
 			var dist: float = result[0]
 			if dist > other.ball_radius + hanged_thread_radius:
 				continue
@@ -2857,10 +2865,11 @@ func _check_hanged_thread_hits(delta: float) -> void:
 				damage = other.apply_justice_guard_damage(first_hit_result[1], damage, self, 0.0, damage_ratio, 0.55, 0.0, false)
 			other.take_damage(damage, self)
 			
-		var drag: float = 1.0 - clampf(hanged_thread_slow * delta * 4.0, 0.0, 0.4)
-		if has_hanged_fate_noose and touched_count >= 2:
-			drag = 0.8 # Stronger drag if multiple threads hit
-		other.linear_velocity *= drag
+		# drag effect removed as per user request (push force to 0)
+		# var drag: float = 1.0 - clampf(hanged_thread_slow * delta * 4.0, 0.0, 0.4)
+		# if has_hanged_fate_noose and touched_count >= 2:
+		# 	drag = 0.8 # Stronger drag if multiple threads hit
+		# other.linear_velocity *= drag
 
 func _update_moon_afterimages(delta: float) -> void:
 	_tick_moon_afterimage_timers(delta)
@@ -3011,8 +3020,8 @@ func _check_laser_damage() -> void:
 					var push_dir = (other.global_position - closest_point).normalized()
 					if push_dir.length_squared() <= 0.001:
 						push_dir = Vector2.RIGHT.rotated(randf() * TAU)
-					# Reduced push force so it doesn't act like a solid wall
-					other.apply_central_impulse(push_dir * (12.0 if not has_magician_prism_lattice else 45.0))
+					# push force removed as per user request
+					# other.apply_central_impulse(push_dir * (12.0 if not has_magician_prism_lattice else 45.0))
 					if has_magician_prism_lattice and not _laser_prism_root_timers.has(other):
 						other.apply_root(laser_prism_root_duration)
 						_laser_prism_root_timers[other] = laser_prism_root_cooldown
@@ -3051,12 +3060,86 @@ func _tick_laser_prism_root_timers(delta: float) -> void:
 		_laser_prism_root_timers.erase(target)
 
 func _get_surface_anchor_point(body: Node) -> Vector2:
+	if body is StaticBody2D:
+		var static_body: StaticBody2D = body
+		var best_point := Vector2.ZERO
+		var best_distance_sq := INF
+		for child in static_body.get_children():
+			if not (child is CollisionShape2D):
+				continue
+			var collision_shape: CollisionShape2D = child
+			if collision_shape.disabled or collision_shape.shape == null:
+				continue
+			var candidate := _get_collision_shape_surface_point(static_body, collision_shape, global_position)
+			var candidate_distance_sq := candidate.distance_squared_to(global_position)
+			if candidate_distance_sq < best_distance_sq:
+				best_distance_sq = candidate_distance_sq
+				best_point = candidate
+		if best_distance_sq < INF:
+			return best_point
+	var arena_rect := _get_arena_inner_rect()
+	if arena_rect.size.x > 0.0 and arena_rect.size.y > 0.0:
+		return _get_rect_boundary_closest_point(arena_rect, global_position)
 	if body != null and body.has_method("get_closest_point"):
 		return body.call("get_closest_point", global_position)
 	var wall_dir: Vector2 = Vector2.ZERO
 	if linear_velocity.length_squared() > 0.001:
 		wall_dir = -linear_velocity.normalized()
 	return global_position + wall_dir * (ball_radius + 8.0)
+
+func _get_collision_shape_surface_point(body: StaticBody2D, collision_shape: CollisionShape2D, from_position: Vector2) -> Vector2:
+	var shape_transform: Transform2D = body.global_transform * collision_shape.transform
+	var local_point: Vector2 = shape_transform.affine_inverse() * from_position
+	if collision_shape.shape is RectangleShape2D:
+		var rect_shape: RectangleShape2D = collision_shape.shape
+		var half_size := rect_shape.size * 0.5
+		return shape_transform * _get_rect_boundary_local_point(local_point, half_size)
+	if collision_shape.shape is CircleShape2D:
+		var circle_shape: CircleShape2D = collision_shape.shape
+		var dir := from_position - shape_transform.origin
+		if dir.length_squared() <= 0.001:
+			dir = Vector2.RIGHT
+		return shape_transform.origin + dir.normalized() * circle_shape.radius
+	return shape_transform.origin
+
+func _get_rect_boundary_local_point(local_point: Vector2, half_size: Vector2) -> Vector2:
+	var clamped := Vector2(
+		clampf(local_point.x, -half_size.x, half_size.x),
+		clampf(local_point.y, -half_size.y, half_size.y)
+	)
+	var inside := absf(local_point.x) <= half_size.x and absf(local_point.y) <= half_size.y
+	if not inside:
+		return clamped
+	var dist_x := half_size.x - absf(local_point.x)
+	var dist_y := half_size.y - absf(local_point.y)
+	if dist_x < dist_y:
+		clamped.x = half_size.x if local_point.x >= 0.0 else -half_size.x
+	else:
+		clamped.y = half_size.y if local_point.y >= 0.0 else -half_size.y
+	return clamped
+
+func _get_rect_boundary_closest_point(rect: Rect2, point: Vector2) -> Vector2:
+	var candidates := [
+		Vector2(rect.position.x, clampf(point.y, rect.position.y, rect.end.y)),
+		Vector2(rect.end.x, clampf(point.y, rect.position.y, rect.end.y)),
+		Vector2(clampf(point.x, rect.position.x, rect.end.x), rect.position.y),
+		Vector2(clampf(point.x, rect.position.x, rect.end.x), rect.end.y),
+	]
+	var best_point: Vector2 = candidates[0]
+	var best_distance_sq := best_point.distance_squared_to(point)
+	for i in range(1, candidates.size()):
+		var candidate: Vector2 = candidates[i]
+		var candidate_distance_sq := candidate.distance_squared_to(point)
+		if candidate_distance_sq < best_distance_sq:
+			best_distance_sq = candidate_distance_sq
+			best_point = candidate
+	return best_point
+
+func _get_hanged_thread_ball_attach_point(anchor_pos: Vector2) -> Vector2:
+	var dir := global_position - anchor_pos
+	if dir.length_squared() <= 0.001:
+		return global_position
+	return global_position - dir.normalized() * ball_radius
 
 func _dist_to_segment(p: Vector2, a: Vector2, b: Vector2) -> float:
 	return _dist_to_segment_with_closest(p, a, b)[0]
@@ -3066,6 +3149,63 @@ func _get_arena_center() -> Vector2:
 	if cam != null:
 		return cam.global_position
 	return Vector2.ZERO
+
+func _get_arena_inner_rect() -> Rect2:
+	var arena_center := _get_arena_center()
+	var left := -INF
+	var right := INF
+	var top := -INF
+	var bottom := INF
+	for boundary_node in get_tree().get_nodes_in_group("arena_boundary"):
+		if not (boundary_node is StaticBody2D):
+			continue
+		var boundary: StaticBody2D = boundary_node
+		for child in boundary.get_children():
+			if not (child is CollisionShape2D):
+				continue
+			var collision_shape: CollisionShape2D = child
+			if not (collision_shape.shape is RectangleShape2D):
+				continue
+			var rect_shape: RectangleShape2D = collision_shape.shape
+			var half_size := rect_shape.size * 0.5
+			var shape_center := boundary.global_position + collision_shape.position.rotated(boundary.global_rotation)
+			if rect_shape.size.x >= rect_shape.size.y:
+				if shape_center.y <= arena_center.y:
+					top = maxf(top, shape_center.y + half_size.y)
+				else:
+					bottom = minf(bottom, shape_center.y - half_size.y)
+			else:
+				if shape_center.x <= arena_center.x:
+					left = maxf(left, shape_center.x + half_size.x)
+				else:
+					right = minf(right, shape_center.x - half_size.x)
+	if not is_finite(left) or not is_finite(right) or not is_finite(top) or not is_finite(bottom):
+		return Rect2()
+	if right <= left or bottom <= top:
+		return Rect2()
+	return Rect2(Vector2(left, top), Vector2(right - left, bottom - top))
+
+func _clamp_point_to_arena(point: Vector2, radius: float) -> Vector2:
+	var arena_rect := _get_arena_inner_rect()
+	if arena_rect.size.x <= 0.0 or arena_rect.size.y <= 0.0:
+		return point
+	var margin := maxf(radius, 0.0)
+	var min_x := arena_rect.position.x + margin
+	var max_x := arena_rect.end.x - margin
+	var min_y := arena_rect.position.y + margin
+	var max_y := arena_rect.end.y - margin
+	if max_x < min_x:
+		var center_x := (arena_rect.position.x + arena_rect.end.x) * 0.5
+		min_x = center_x
+		max_x = center_x
+	if max_y < min_y:
+		var center_y := (arena_rect.position.y + arena_rect.end.y) * 0.5
+		min_y = center_y
+		max_y = center_y
+	return Vector2(
+		clampf(point.x, min_x, max_x),
+		clampf(point.y, min_y, max_y)
+	)
 
 func _update_magnet_storm_crown(delta: float) -> void:
 	if _magnet_storm_crown_active_timer > 0.0:
@@ -3304,10 +3444,9 @@ func _draw() -> void:
 
 	if is_hanged_man_type:
 		for seg in _hanged_thread_segments:
-			var ttl_ratio: float = clampf(seg["ttl"] / hanged_thread_duration, 0.0, 1.0)
-			var local_a: Vector2 = seg["a"] - global_position
-			var local_b: Vector2 = seg["b"] - global_position
-			var alpha: float = 0.16 + ttl_ratio * 0.42
+			var local_a: Vector2 = to_local(seg["a"])
+			var local_b: Vector2 = to_local(_get_hanged_thread_ball_attach_point(seg["a"]))
+			var alpha: float = 0.58
 			draw_line(local_a, local_b, Color(0.70, 0.62, 0.86, alpha), hanged_thread_radius * 0.9)
 			draw_line(local_a, local_b, Color(0.94, 0.9, 1.0, alpha * 0.28), hanged_thread_radius * 1.8)
 			draw_circle(local_a, hanged_thread_radius * 0.55, Color(0.84, 0.78, 0.96, alpha * 0.9))
@@ -3319,8 +3458,8 @@ func _draw() -> void:
 			if i < _moon_afterimage_ttls.size() and moon_afterimage_duration > 0.0:
 				ttl_ratio = clampf(_moon_afterimage_ttls[i] / moon_afterimage_duration, 0.0, 1.0)
 			var age_factor: float = float(i + 1) / float(maxi(1, _moon_afterimage_positions.size()))
-			var alpha: float = (0.08 + ttl_ratio * 0.18) * age_factor
-			var local_pos: Vector2 = _moon_afterimage_positions[i] - global_position
+			var alpha: float = (0.10 + ttl_ratio * 0.22) * age_factor
+			var local_pos: Vector2 = to_local(_moon_afterimage_positions[i])
 			var current_radius = moon_afterimage_radius * (2.2 if has_moon_lunar_eclipse else 1.0)
 			draw_circle(local_pos, current_radius, Color(0.74, 0.76, 1.0, alpha))
 			draw_circle(local_pos, current_radius * 0.62, Color(0.92, 0.94, 1.0, alpha * 0.65))
@@ -3618,6 +3757,7 @@ func _draw_hermit_gaze() -> void:
 		gaze_color = Color(0.92, 0.16, 0.16, 0.28)
 		edge_color = Color(1.0, 0.40, 0.40, 0.54)
 	var sector_points := PackedVector2Array([Vector2.ZERO])
+	# 锁定旋转后，直接在本地坐标系绘制即可（global_rotation 为 0）
 	var start_angle := _hermit_gaze_angle - hermit_gaze_arc * 0.5
 	var end_angle := _hermit_gaze_angle + hermit_gaze_arc * 0.5
 	var steps := 20
@@ -3868,7 +4008,6 @@ func reset_combat_state() -> void:
 	forced_freeze_timer = 0.0
 	forced_freeze_release_impulse = Vector2.ZERO
 	if forced_freeze_lock_rotation:
-		lock_rotation = false
 		forced_freeze_lock_rotation = false
 	_hermit_gaze_tick_timer = 0.0
 	_hermit_gaze_freeze_timer = 0.0
@@ -3876,7 +4015,6 @@ func reset_combat_state() -> void:
 	_hermit_captured_targets.clear()
 	_hermit_target = null
 	_hanged_thread_spawn_cooldown = 0.0
-	_last_hanged_anchor = Vector2.ZERO
 	_hanged_thread_segments.clear()
 	_hanged_thread_hit_timers.clear()
 	_empress_spawn_timer = 0.0

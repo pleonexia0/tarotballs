@@ -90,6 +90,9 @@ func build_half_plan(board: BoardState, team_id: int, mirror_x: bool) -> Array[D
 		var item_def := ItemCatalog.get_item(item_id)
 		if item_def.is_empty():
 			continue
+		var origin := BoardState._read_cell(entry.get("origin", Vector2i.ZERO))
+		var rotation := int(entry.get("rotation", 0))
+		var local_shape_cells := BoardState.get_rotated_shape_cells(item_def.get("shape_cells", []), rotation)
 		var cell_centers: Array[Vector2] = []
 		for cell in board.get_cells_for_entry(entry):
 			cell_centers.append(_cell_to_world(board, cell, mirror_x))
@@ -100,6 +103,8 @@ func build_half_plan(board: BoardState, team_id: int, mirror_x: bool) -> Array[D
 			"team_id": team_id,
 			"mirror_x": mirror_x,
 			"cell_centers": cell_centers,
+			"shape_cells": local_shape_cells,
+			"origin_cell": origin,
 			"anchor": _entry_anchor_world(board, entry, mirror_x),
 			"item_def": item_def,
 		})

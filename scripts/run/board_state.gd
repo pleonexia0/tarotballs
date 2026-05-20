@@ -142,7 +142,11 @@ static func get_rotated_shape_cells(shape_cells: Array, rotation_steps: int = 0)
 
 func _resolve_item_cells(item_def: Dictionary, origin: Vector2i, rotation_steps: int) -> Array[Vector2i]:
 	var cells: Array[Vector2i] = []
-	var rotated_cells := get_rotated_shape_cells(item_def.get("shape_cells", []), rotation_steps)
+	var shape_cells = item_def.get("shape_cells", [])
+	if shape_cells.is_empty():
+		# Default to 1x1 if no shape is defined (common for hero_mods)
+		shape_cells = [[0, 0]]
+	var rotated_cells := get_rotated_shape_cells(shape_cells, rotation_steps)
 	for cell in rotated_cells:
 		cells.append(origin + cell)
 	return cells

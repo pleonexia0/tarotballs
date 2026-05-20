@@ -15,6 +15,8 @@ const UI_PANEL_BORDER = Color(0.28, 0.31, 0.38, 1.0)
 const UI_TEXT_COLOR = Color(0.94, 0.95, 0.97, 1.0)
 const UI_MUTED_TEXT_COLOR = Color(0.74, 0.78, 0.84, 1.0)
 const UI_OUTLINE_COLOR = Color(0.03, 0.04, 0.06, 1.0)
+const UI_COLOR_HERO_MOD = Color(0.92, 0.78, 0.32)      # 金色：主将装备
+const UI_COLOR_ARENA_FIXTURE = Color(0.42, 0.72, 0.92) # 蓝色：环境障碍物
 
 var ball_scene: PackedScene = preload("res://scenes/ball/ball.tscn")
 var ball_ai_script: GDScript = preload("res://scripts/ball_ai.gd")
@@ -29,12 +31,16 @@ var pseudo_shop_system: ShopSystem = ShopSystem.new()
 var pseudo_item_catalog: Array[Dictionary] = []
 var pseudo_pending_shop_entry_id: String = ""
 var pseudo_pending_rotation: int = 0
+var pseudo_hovered_board_cell: Vector2i = Vector2i(-1, -1)
 var pseudo_build_status_text: String = ""
 var pseudo_run_active: bool = false
 var pseudo_in_self_test: bool = false
 var pseudo_hover_item_id: String = ""
 var pseudo_tooltip_panel: PanelContainer = null
 var pseudo_tooltip_body_label: Label = null
+var _pseudo_placement_preview_node: Node2D = null
+var _pseudo_grid_cell_size: float = 32.0
+var _pseudo_grid_container: GridContainer = null
 
 var balls: Array[Ball] = []
 var match_active: bool = false
@@ -50,6 +56,12 @@ var menu_fighter_index: int = 0
 var current_language: String = "zh"
 var menu_node: Control = null
 var menu_preview_ball: Ball = null
+var fight_ui_root: Control = null
+var fight_pause_button: Button = null
+var fight_speed_container: HBoxContainer = null
+var fight_speed_buttons: Dictionary = {} # float (scale) -> Button
+var user_time_scale: float = 1.0
+var fight_pause_overlay: Control = null
 var run_active: bool = false
 var run_stage: int = 0
 var run_player_fighter_index: int = -1
@@ -83,9 +95,10 @@ const UI_LOCALIZATION := {
 	"en": {
 		"menu_subtitle": "Pick a tarot starter, choose 1 arcana skill for Q, then upgrade it between rounds.",
 		"menu_prompt": "Choose your starter",
-		"menu_hint": "Use <- / -> to browse, Enter to confirm, or click SANDBOX FFA.",
+		"menu_hint": "",
 		"start_as": "START AS %s",
-		"sandbox_ffa": "SANDBOX FFA",
+		"quit_game": "QUIT GAME",
+		"window_mode": "FULLSCREEN / WINDOW",
 		"language_toggle": "ZH / EN",
 		"choose_arcana_title": "CHOOSE ARCANA SKILL",
 		"choose_arcana_sub": "Pick 1 skill for Q. Arcana Bloom rewards upgrade it instead of adding more buttons.",
@@ -119,9 +132,10 @@ const UI_LOCALIZATION := {
 	"zh": {
 		"menu_subtitle": "选择一个塔罗角色作为开局，并为 Q 键挑选 1 个奥秘技能，之后每回合之间继续强化。",
 		"menu_prompt": "选择你的起始角色",
-		"menu_hint": "用 <- / -> 切换，按 Enter 确认，或点击 自由乱斗。",
+		"menu_hint": "",
 		"start_as": "以 %s 开局",
-		"sandbox_ffa": "自由乱斗",
+		"quit_game": "退出游戏",
+		"window_mode": "全屏 / 窗口",
 		"language_toggle": "中文 / EN",
 		"choose_arcana_title": "选择奥秘技能",
 		"choose_arcana_sub": "先为 Q 键选择 1 个技能。后续拿到 Arcana Bloom 时会升级它，而不是增加更多按键。",
@@ -432,9 +446,9 @@ const FIGHTERS = [
 		"has_weapon": false,
 		"is_hanged_man_type": true,
 		"hanged_thread_duration": 6.0,
-		"hanged_thread_max_count": 15,
+		"hanged_thread_max_count": 12,
 		"hanged_thread_damage": 1.0,
-		"hanged_thread_slow": 0.30,
+		"hanged_thread_slow": 0.0,
 		"hanged_thread_radius": 9.0,
 		"hanged_thread_max_length": 300.0,
 		"hanged_thread_target_cooldown": 0.55,
@@ -643,9 +657,31 @@ func _add_language_toggle_button(parent: Control) -> void:
 	_style_button(lang_button, Color(0.80, 0.72, 0.42))
 	parent.add_child(lang_button)
 
+func _add_window_mode_button(parent: Control) -> void:
+	var win_button = Button.new()
+	win_button.name = "WindowModeButton"
+	win_button.text = _ui_text("window_mode")
+	win_button.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	win_button.position = Vector2(-318, 18)
+	win_button.size = Vector2(144, 40)
+	win_button.pressed.connect(_toggle_window_mode)
+	_style_button(win_button, Color(0.42, 0.72, 0.80))
+	parent.add_child(win_button)
+
 func _toggle_language() -> void:
 	current_language = "en" if current_language == "zh" else "zh"
 	_refresh_localized_ui()
+
+func _toggle_window_mode() -> void:
+	var current_mode = DisplayServer.window_get_mode()
+	if current_mode == DisplayServer.WINDOW_MODE_FULLSCREEN:
+		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
+		# Center the window after switching to windowed mode
+		var screen_size = DisplayServer.screen_get_size()
+		var window_size = DisplayServer.window_get_size()
+		DisplayServer.window_set_position(screen_size / 2 - window_size / 2)
+	else:
+		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
 
 func _refresh_localized_ui() -> void:
 	_sync_ball_localized_names()
@@ -692,6 +728,7 @@ func _build_main_menu_ui() -> void:
 	menu_node.add_child(bg)
 
 	_add_language_toggle_button(menu_node)
+	_add_window_mode_button(menu_node)
 
 	var title = Label.new()
 	title.text = "TarotBalls"
@@ -823,25 +860,14 @@ func _build_main_menu_ui() -> void:
 	)
 	actions.add_child(pick_button)
 
-	var ffa_button = Button.new()
-	ffa_button.name = "SandboxFFAButton"
-	ffa_button.text = _ui_text("sandbox_ffa")
-	ffa_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	ffa_button.custom_minimum_size = Vector2(0, 52)
-	ffa_button.pressed.connect(_on_ffa_pressed)
-	_style_button(ffa_button, Color(0.72, 0.74, 0.78))
-	actions.add_child(ffa_button)
-
-	var selection_label = Label.new()
-	selection_label.name = "SelectionLabel"
-	selection_label.text = ""
-	selection_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	selection_label.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
-	selection_label.position = Vector2(-320, -18)
-	selection_label.size = Vector2(640, 52)
-	selection_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_style_label(selection_label, 19, UI_TEXT_COLOR, 4)
-	menu_node.add_child(selection_label)
+	var quit_button = Button.new()
+	quit_button.name = "QuitGameButton"
+	quit_button.text = _ui_text("quit_game")
+	quit_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	quit_button.custom_minimum_size = Vector2(0, 52)
+	quit_button.pressed.connect(func() -> void: get_tree().quit())
+	_style_button(quit_button, Color(0.82, 0.46, 0.46))
+	actions.add_child(quit_button)
 
 	_refresh_menu_fighter_card()
 
@@ -986,6 +1012,7 @@ func _build_shop_build_ui() -> void:
 	var cell_raw_width: float = float(board_available_width - grid_h_gap * max(0, board_columns - 1)) / float(max(1, board_columns))
 	var cell_raw_height: float = float(board_available_height - grid_v_gap * max(0, board_rows - 1)) / float(max(1, board_rows))
 	var cell_sz: int = int(clampf(minf(cell_raw_width, cell_raw_height), 16.0, 38.0))
+	_pseudo_grid_cell_size = float(cell_sz)
 	var cell_width: int = cell_sz
 	var cell_height: int = cell_sz
 
@@ -1117,7 +1144,9 @@ func _build_shop_build_ui() -> void:
 		entry_button.pressed.connect(_on_pseudo_shop_entry_pressed.bind(str(entry.get("entry_id", ""))))
 		entry_button.mouse_entered.connect(_set_pseudo_hover_item.bind(item_id))
 		entry_button.mouse_exited.connect(_clear_pseudo_hover_item)
-		_style_button(entry_button, Color(0.52, 0.72, 0.92))
+		
+		var accent := UI_COLOR_HERO_MOD if str(item_def.get("category", "")) == "hero_mod" else UI_COLOR_ARENA_FIXTURE
+		_style_button(entry_button, accent)
 		row.add_child(entry_button)
 
 		var lock_button = Button.new()
@@ -1158,6 +1187,7 @@ func _build_shop_build_ui() -> void:
 	board_root.add_child(board_hint)
 
 	var grid = GridContainer.new()
+	_pseudo_grid_container = grid
 	grid.columns = board_columns
 	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	grid.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -1224,7 +1254,7 @@ func _build_shop_build_ui() -> void:
 			equipped_button.pressed.connect(_on_pseudo_equipped_item_pressed.bind(str(equipped_entry.get("inventory_id", ""))))
 			equipped_button.mouse_entered.connect(_set_pseudo_hover_item.bind(equipped_item_id))
 			equipped_button.mouse_exited.connect(_clear_pseudo_hover_item)
-			_style_button(equipped_button, Color(0.70, 0.84, 0.72))
+			_style_button(equipped_button, UI_COLOR_HERO_MOD)
 			side_root.add_child(equipped_button)
 
 	var backpack_title = Label.new()
@@ -1251,11 +1281,20 @@ func _build_shop_build_ui() -> void:
 			backpack_button.pressed.connect(_on_pseudo_backpack_item_pressed.bind(str(backpack_entry.get("inventory_id", ""))))
 			backpack_button.mouse_entered.connect(_set_pseudo_hover_item.bind(backpack_item_id))
 			backpack_button.mouse_exited.connect(_clear_pseudo_hover_item)
-			var accent := Color(0.82, 0.74, 0.50) if str(backpack_entry.get("inventory_id", "")) == pseudo_pending_shop_entry_id else Color(0.56, 0.67, 0.88)
+			
+			var is_selected := str(backpack_entry.get("inventory_id", "")) == pseudo_pending_shop_entry_id
+			var accent_base := UI_COLOR_HERO_MOD if str(backpack_def.get("category", "")) == "hero_mod" else UI_COLOR_ARENA_FIXTURE
+			var accent := accent_base.lightened(0.3) if is_selected else accent_base
+			
 			_style_button(backpack_button, accent)
 			side_root.add_child(backpack_button)
 
 	_create_pseudo_hover_tooltip()
+	
+	_pseudo_placement_preview_node = Node2D.new()
+	_pseudo_placement_preview_node.z_index = 40
+	menu_node.add_child(_pseudo_placement_preview_node)
+	_update_pseudo_placement_preview()
 
 func _build_pseudo_shop_entry_text(entry: Dictionary, item_def: Dictionary) -> String:
 	if bool(entry.get("sold", false)):
@@ -1263,12 +1302,20 @@ func _build_pseudo_shop_entry_text(entry: Dictionary, item_def: Dictionary) -> S
 	if item_def.is_empty():
 		return "未知道具"
 	var tag_text := ", ".join(PackedStringArray(item_def.get("tags", [])))
-	return "%s\n%s  %d金\n%s" % [
-		str(item_def.get("name", "道具")),
-		str(item_def.get("shape", "?")),
-		int(item_def.get("cost", 0)),
-		tag_text,
-	]
+	var category := str(item_def.get("category", ""))
+	if category == "hero_mod":
+		return "%s\n%d金\n%s" % [
+			str(item_def.get("name", "道具")),
+			int(item_def.get("cost", 0)),
+			tag_text,
+		]
+	else:
+		return "%s\n%s  %d金\n%s" % [
+			str(item_def.get("name", "道具")),
+			str(item_def.get("shape", "?")),
+			int(item_def.get("cost", 0)),
+			tag_text,
+		]
 
 func _build_pseudo_inventory_item_text(entry: Dictionary, item_def: Dictionary, equipped: bool) -> String:
 	if item_def.is_empty():
@@ -1276,12 +1323,19 @@ func _build_pseudo_inventory_item_text(entry: Dictionary, item_def: Dictionary, 
 	var prefix := "已装备" if equipped else "背包"
 	var category := str(item_def.get("category", ""))
 	var suffix := "点击卸下" if equipped else ("点击装备" if category == "hero_mod" else "点击选中")
-	return "%s | %s\n%s\n%s" % [
-		prefix,
-		str(item_def.get("shape", "?")),
-		str(item_def.get("name", "道具")),
-		suffix,
-	]
+	if category == "hero_mod":
+		return "%s\n%s\n%s" % [
+			prefix,
+			str(item_def.get("name", "道具")),
+			suffix,
+		]
+	else:
+		return "%s | %s\n%s\n%s" % [
+			prefix,
+			str(item_def.get("shape", "?")),
+			str(item_def.get("name", "道具")),
+			suffix,
+		]
 
 func _get_pseudo_tooltip_text() -> String:
 	if pseudo_hover_item_id == "":
@@ -1291,15 +1345,26 @@ func _get_pseudo_tooltip_text() -> String:
 		return "该道具说明暂时缺失。"
 	var tags := PackedStringArray(item_def.get("tags", []))
 	var tag_text := "无标签" if tags.is_empty() else ", ".join(tags)
-	return "%s\n%s\n形状：%s   价格：%d\n标签：%s\n\n效果：%s\n\n设计意图：%s" % [
-		str(item_def.get("name", "道具")),
-		_get_pseudo_item_category_text(str(item_def.get("category", ""))),
-		str(item_def.get("shape", "?")),
-		int(item_def.get("cost", 0)),
-		tag_text,
-		str(item_def.get("combat_text", "暂无局内效果说明。")),
-		str(item_def.get("design_intent", "暂无设计意图说明。")),
-	]
+	var category := str(item_def.get("category", ""))
+	if category == "hero_mod":
+		return "%s\n%s\n价格：%d\n标签：%s\n\n效果：%s\n\n设计意图：%s" % [
+			str(item_def.get("name", "道具")),
+			_get_pseudo_item_category_text(category),
+			int(item_def.get("cost", 0)),
+			tag_text,
+			str(item_def.get("combat_text", "暂无局内效果说明。")),
+			str(item_def.get("design_intent", "暂无设计意图说明。")),
+		]
+	else:
+		return "%s\n%s\n形状：%s   价格：%d\n标签：%s\n\n效果：%s\n\n设计意图：%s" % [
+			str(item_def.get("name", "道具")),
+			_get_pseudo_item_category_text(category),
+			str(item_def.get("shape", "?")),
+			int(item_def.get("cost", 0)),
+			tag_text,
+			str(item_def.get("combat_text", "暂无局内效果说明。")),
+			str(item_def.get("design_intent", "暂无设计意图说明。")),
+		]
 
 func _get_pseudo_item_category_text(category: String) -> String:
 	match category:
@@ -1318,11 +1383,58 @@ func _set_pseudo_hover_item(item_id: String) -> void:
 	pseudo_hover_item_id = item_id
 	_refresh_pseudo_tooltip_label()
 
+func _update_pseudo_placement_preview() -> void:
+	if _pseudo_placement_preview_node == null or not is_instance_valid(_pseudo_placement_preview_node):
+		return
+	
+	for child in _pseudo_placement_preview_node.get_children():
+		child.queue_free()
+	
+	if pseudo_pending_shop_entry_id == "" or pseudo_hovered_board_cell == Vector2i(-1, -1):
+		return
+		
+	var entry: Dictionary = pseudo_run_state.get_backpack_item(pseudo_pending_shop_entry_id)
+	if entry.is_empty():
+		return
+	var item_id: String = str(entry.get("item_id", ""))
+	var item_def: Dictionary = ItemCatalog.get_item(item_id)
+	if item_def.is_empty() or str(item_def.get("category", "")) != "arena_fixture":
+		return
+		
+	var shape_cells: Array = item_def.get("shape_cells", [[0, 0]]) as Array
+	var rotated_cells: Array = BoardState.get_rotated_shape_cells(shape_cells, pseudo_pending_rotation) as Array
+	
+	# Calculate global positions for these cells
+	var preview_cells: Array[Vector2] = []
+	var board_origin_node: Control = _pseudo_grid_container.get_child(0) as Control
+	if board_origin_node == null: return
+	
+	var cell_size: float = _pseudo_grid_cell_size
+	var top_left: Vector2 = board_origin_node.global_position
+	
+	for cell_offset in rotated_cells:
+		var offset_vec: Vector2i = Vector2i(int(cell_offset[0]), int(cell_offset[1]))
+		var board_cell: Vector2i = pseudo_hovered_board_cell + offset_vec
+		# Visual center of the cell in the shop UI
+		var cell_pos: Vector2 = top_left + Vector2(float(board_cell.x) * (cell_size + 1.0), float(board_cell.y) * (cell_size + 1.0)) + Vector2(cell_size/2.0, cell_size/2.0)
+		preview_cells.append(cell_pos)
+		
+	# Draw the unified shape using the existing logic
+	var can_place: bool = pseudo_run_state.player_board.can_place_item(item_id, pseudo_hovered_board_cell, pseudo_pending_rotation)
+	var tint: Color = Color(0.42, 0.72, 0.92, 0.6) if can_place else Color(0.92, 0.32, 0.32, 0.6)
+	var glow: Color = Color(0.62, 0.82, 1.0, 0.8) if can_place else Color(1.0, 0.52, 0.52, 0.8)
+	
+	_build_composite_visual_from_cells(_pseudo_placement_preview_node, preview_cells, cell_size, tint, glow)
+
 func _clear_pseudo_hover_item() -> void:
 	pseudo_hover_item_id = ""
+	pseudo_hovered_board_cell = Vector2i(-1, -1)
+	_update_pseudo_placement_preview()
 	_refresh_pseudo_tooltip_label()
 
 func _on_pseudo_board_cell_hovered(cell: Vector2i) -> void:
+	pseudo_hovered_board_cell = cell
+	_update_pseudo_placement_preview()
 	if not pseudo_run_state.player_board.is_cell_unlocked(cell):
 		pseudo_hover_item_id = ""
 		_refresh_pseudo_tooltip_label()
@@ -1375,7 +1487,7 @@ func _get_pseudo_build_status_label() -> String:
 		var entry := pseudo_run_state.get_backpack_item(pseudo_pending_shop_entry_id)
 		var item_def := ItemCatalog.get_item(str(entry.get("item_id", "")))
 		if not item_def.is_empty():
-			return "已选中：%s  |  当前旋转：%d  |  环境件点击地块放置，按 R 旋转，按 Esc 取消选中" % [
+			return "已选中：%s  |  当前旋转：%d  |  环境件点击地块放置，按 Q/E 或 R 旋转，按 Esc 取消选中" % [
 				str(item_def.get("name", "道具")),
 				pseudo_pending_rotation,
 			]
@@ -1440,6 +1552,7 @@ func _on_pseudo_shop_entry_pressed(entry_id: String) -> void:
 	var inventory_id := pseudo_run_state.add_item_to_backpack(str(item_def.get("id", "")))
 	pseudo_pending_shop_entry_id = inventory_id if str(item_def.get("category", "")) == "arena_fixture" else ""
 	pseudo_pending_rotation = 0
+	_update_pseudo_placement_preview()
 	pseudo_build_status_text = "已购买 %s，并放入背包。" % str(item_def.get("name", "道具"))
 	_build_shop_build_ui()
 
@@ -1449,11 +1562,12 @@ func _on_pseudo_lock_toggled(entry_id: String) -> void:
 	pseudo_build_status_text = "已锁定商店条目。" if next_locked else "已取消锁定。"
 	_build_shop_build_ui()
 
-func _rotate_pending_pseudo_item() -> void:
+func _rotate_pending_pseudo_item(dir: int = 1) -> void:
 	if pseudo_pending_shop_entry_id == "":
 		return
-	pseudo_pending_rotation = posmod(pseudo_pending_rotation + 1, 4)
+	pseudo_pending_rotation = posmod(pseudo_pending_rotation + dir, 4)
 	_build_shop_build_ui()
+	_update_pseudo_placement_preview()
 
 func _on_pseudo_backpack_item_pressed(inventory_id: String) -> void:
 	var entry := pseudo_run_state.get_backpack_item(inventory_id)
@@ -1475,6 +1589,7 @@ func _on_pseudo_backpack_item_pressed(inventory_id: String) -> void:
 			pseudo_pending_shop_entry_id = inventory_id
 			pseudo_pending_rotation = 0
 			pseudo_build_status_text = "已选中 %s，点击网格即可放置。" % str(item_def.get("name", "道具"))
+	_update_pseudo_placement_preview()
 	_build_shop_build_ui()
 
 func _on_pseudo_equipped_item_pressed(inventory_id: String) -> void:
@@ -1514,6 +1629,7 @@ func _on_pseudo_board_cell_pressed(cell: Vector2i) -> void:
 		pseudo_run_state.remove_backpack_item(pseudo_pending_shop_entry_id)
 		pseudo_pending_shop_entry_id = ""
 		pseudo_pending_rotation = 0
+		_update_pseudo_placement_preview()
 		pseudo_build_status_text = "已放置 %s。" % str(item_def.get("name", "道具"))
 		_build_shop_build_ui()
 		return
@@ -1610,6 +1726,9 @@ func _apply_pseudo_hero_mods(ball: Ball, item_plan: Array, extra_mods: Array = [
 		var category := str(entry.get("category", ""))
 		if category == "hero_mod":
 			mod_ids.append(item_id)
+			# 注意：英雄组件（Hero Mods）虽然在格子里占位，但不产生物理碰撞挂件
+			# 它们仅通过 set_runtime_contact_mods 提供属性加成
+
 	# From equipment slots
 	for entry in extra_mods:
 		var item_id := str(entry.get("item_id", ""))
@@ -1637,46 +1756,245 @@ func _pick_random_pseudo_enemy_hero() -> String:
 func _spawn_pseudo_fixture_from_plan(fixture_plan: Dictionary) -> void:
 	if str(fixture_plan.get("category", "")) != "arena_fixture":
 		return
+	var item_id := str(fixture_plan.get("item_id", ""))
+	var item_def := ItemCatalog.get_item(item_id)
+	var item_name := str(item_def.get("name", "障碍物"))
+	
 	var body = StaticBody2D.new()
 	body.position = Vector2.ZERO
 	body.collision_layer = 4
 	body.collision_mask = 0
 	body.add_to_group("pseudo_fixture")
-	body.set_meta("item_id", str(fixture_plan.get("item_id", "")))
+	body.set_meta("item_id", item_id)
 	body.set_meta("team_id", int(fixture_plan.get("team_id", 0)))
 	var tint := Color(0.42, 0.72, 0.92, 0.92) if int(fixture_plan.get("team_id", 0)) == 0 else Color(0.94, 0.46, 0.46, 0.92)
 	var glow := tint.lightened(0.28)
 	var cell_size := CombatDirector.GRID_CELL_SIZE * 0.78
-	for cell_center in fixture_plan.get("cell_centers", []):
-		var local_center := Vector2(cell_center)
-		var shape = CollisionShape2D.new()
-		var rect = RectangleShape2D.new()
-		rect.size = cell_size
-		shape.shape = rect
-		shape.position = local_center
-		body.add_child(shape)
-		var poly = Polygon2D.new()
-		poly.position = local_center
-		poly.color = tint
-		poly.polygon = PackedVector2Array([
-			Vector2(-cell_size.x * 0.5, -cell_size.y * 0.5),
-			Vector2(cell_size.x * 0.5, -cell_size.y * 0.5),
-			Vector2(cell_size.x * 0.5, cell_size.y * 0.5),
-			Vector2(-cell_size.x * 0.5, cell_size.y * 0.5),
-		])
-		body.add_child(poly)
-		var outline = Line2D.new()
-		outline.default_color = glow
-		outline.width = 2.0
-		outline.closed = true
-		outline.points = PackedVector2Array([
-			Vector2(-cell_size.x * 0.5, -cell_size.y * 0.5),
-			Vector2(cell_size.x * 0.5, -cell_size.y * 0.5),
-			Vector2(cell_size.x * 0.5, cell_size.y * 0.5),
-			Vector2(-cell_size.x * 0.5, cell_size.y * 0.5),
-		])
-		body.add_child(outline)
+	
+	var all_centers = fixture_plan.get("cell_centers", [])
+	var shape_cells = fixture_plan.get("shape_cells", [])
+	var origin_cell: Vector2i = fixture_plan.get("origin_cell", Vector2i.ZERO)
+	var anchor: Vector2 = fixture_plan.get("anchor", Vector2.ZERO)
+	var avg_center := Vector2.ZERO
+	if not all_centers.is_empty():
+		for c in all_centers:
+			avg_center += Vector2(c)
+		avg_center /= float(all_centers.size())
+
+	var local_cells := _fixture_plan_to_local_cells(shape_cells, origin_cell, anchor, fixture_plan.get("mirror_x", false))
+
+	# Visuals and collision are both generated from the same local grid cells.
+	_build_composite_visual_from_cells(body, local_cells, CombatDirector.GRID_CELL_SIZE.x, tint, glow)
+
+	# Apply collision generation from the same local grid cells.
+	_build_collision_shapes_from_cells(body, local_cells, CombatDirector.GRID_CELL_SIZE.x)
+	
+	if not all_centers.is_empty():
+		var label = Label.new()
+		label.text = item_name
+		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		label.position = avg_center + Vector2(-100, cell_size.y * 0.5 + 4)
+		label.size = Vector2(200, 20)
+		_style_label(label, 14, UI_TEXT_COLOR, 3)
+		label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		body.add_child(label)
+		
 	arena_node.add_child(body)
+
+func _fixture_plan_to_local_cells(shape_cells: Array, origin_cell: Vector2i, anchor: Vector2, mirror_x: bool) -> Array[Vector2]:
+	var local_cells: Array[Vector2] = []
+	var cell_size := CombatDirector.GRID_CELL_SIZE
+	for raw_cell in shape_cells:
+		var cell := BoardState._read_cell(raw_cell)
+		# `shape_cells` is already normalized local shape data.
+		# `anchor` is the world-space center of the origin cell, so we only need local offsets here.
+		var offset_x := float(cell.x) * cell_size.x
+		var offset_y := float(cell.y) * cell_size.y
+		if mirror_x:
+			offset_x *= -1.0
+		local_cells.append(anchor + Vector2(offset_x, offset_y))
+	return local_cells
+
+func _build_collision_shapes_from_cells(body: Node2D, cells: Array, cell_size: float) -> void:
+	var r := cell_size / 2.0
+	var cell_set := {}
+	for pos in cells:
+		var p := Vector2(pos)
+		cell_set[p] = true
+
+	var make_fillet = func(corner_pos: Vector2, dir_x: float, dir_y: float):
+		var poly = CollisionPolygon2D.new()
+		var pts = PackedVector2Array()
+		pts.append(corner_pos)
+		var circle_center = corner_pos + Vector2(dir_x * r, dir_y * r)
+		var start_angle = Vector2(-dir_x, 0).angle()
+		var end_angle = Vector2(0, -dir_y).angle()
+		var steps := 8
+		for i in range(steps + 1):
+			var t := float(i) / float(steps)
+			var angle := lerp_angle(start_angle, end_angle, t)
+			pts.append(circle_center + Vector2(cos(angle), sin(angle)) * r)
+		poly.polygon = pts
+		return poly
+
+	for cell in cells:
+		var center := Vector2(cell)
+		var circle = CollisionShape2D.new()
+		var circle_shape = CircleShape2D.new()
+		circle_shape.radius = r
+		circle.shape = circle_shape
+		circle.position = center
+		body.add_child(circle)
+
+		if cell_set.has(center + Vector2(cell_size, 0)):
+			var rect_h = CollisionShape2D.new()
+			var shape_h = RectangleShape2D.new()
+			shape_h.size = Vector2(cell_size, cell_size)
+			rect_h.shape = shape_h
+			rect_h.position = center + Vector2(r, 0)
+			body.add_child(rect_h)
+
+		if cell_set.has(center + Vector2(0, cell_size)):
+			var rect_v = CollisionShape2D.new()
+			var shape_v = RectangleShape2D.new()
+			shape_v.size = Vector2(cell_size, cell_size)
+			rect_v.shape = shape_v
+			rect_v.position = center + Vector2(0, r)
+			body.add_child(rect_v)
+
+		if cell_set.has(center + Vector2(cell_size, 0)) and cell_set.has(center + Vector2(0, cell_size)) and cell_set.has(center + Vector2(cell_size, cell_size)):
+			var rect_center = CollisionShape2D.new()
+			var shape_center = RectangleShape2D.new()
+			shape_center.size = Vector2(cell_size, cell_size)
+			rect_center.shape = shape_center
+			rect_center.position = center + Vector2(r, r)
+			body.add_child(rect_center)
+
+		var right := cell_set.has(center + Vector2(cell_size, 0))
+		var left := cell_set.has(center + Vector2(-cell_size, 0))
+		var down := cell_set.has(center + Vector2(0, cell_size))
+		var up := cell_set.has(center + Vector2(0, -cell_size))
+		var down_right := cell_set.has(center + Vector2(cell_size, cell_size))
+		var down_left := cell_set.has(center + Vector2(-cell_size, cell_size))
+		var up_right := cell_set.has(center + Vector2(cell_size, -cell_size))
+		var up_left := cell_set.has(center + Vector2(-cell_size, -cell_size))
+
+		if right and down and not down_right:
+			body.add_child(make_fillet.call(center + Vector2(r, r), 1.0, 1.0))
+		if left and down and not down_left:
+			body.add_child(make_fillet.call(center + Vector2(-r, r), -1.0, 1.0))
+		if right and up and not up_right:
+			body.add_child(make_fillet.call(center + Vector2(r, -r), 1.0, -1.0))
+		if left and up and not up_left:
+			body.add_child(make_fillet.call(center + Vector2(-r, -r), -1.0, -1.0))
+
+func _build_composite_visual_from_cells(body: Node2D, cells: Array, cell_size: float, tint: Color, glow: Color) -> void:
+	var visual_root := Node2D.new()
+	visual_root.modulate = Color(1.0, 1.0, 1.0, tint.a)
+	body.add_child(visual_root)
+	var fill_tint := Color(tint.r, tint.g, tint.b, 1.0)
+	var outline_glow := Color(glow.r, glow.g, glow.b, 1.0)
+	var r := cell_size / 2.0
+	var cell_set := {}
+	for pos in cells:
+		cell_set[Vector2(pos)] = true
+	var shape_polygons: Array = []
+
+	for cell in cells:
+		var center := Vector2(cell)
+		shape_polygons.append(_translate_polygon(_get_circle_points(r, 24), center))
+
+		if cell_set.has(center + Vector2(cell_size, 0)):
+			shape_polygons.append(_make_rect_polygon(center + Vector2(r, 0), Vector2(r, r)))
+
+		if cell_set.has(center + Vector2(0, cell_size)):
+			shape_polygons.append(_make_rect_polygon(center + Vector2(0, r), Vector2(r, r)))
+
+		if cell_set.has(center + Vector2(cell_size, 0)) and cell_set.has(center + Vector2(0, cell_size)) and cell_set.has(center + Vector2(cell_size, cell_size)):
+			shape_polygons.append(_make_rect_polygon(center + Vector2(r, r), Vector2(r, r)))
+
+		var right := cell_set.has(center + Vector2(cell_size, 0))
+		var left := cell_set.has(center + Vector2(-cell_size, 0))
+		var down := cell_set.has(center + Vector2(0, cell_size))
+		var up := cell_set.has(center + Vector2(0, -cell_size))
+		var down_right := cell_set.has(center + Vector2(cell_size, cell_size))
+		var down_left := cell_set.has(center + Vector2(-cell_size, cell_size))
+		var up_right := cell_set.has(center + Vector2(cell_size, -cell_size))
+		var up_left := cell_set.has(center + Vector2(-cell_size, -cell_size))
+
+		if right and down and not down_right:
+			shape_polygons.append(_make_corner_fillet_polygon(center + Vector2(r, r), 1.0, 1.0, r))
+		if left and down and not down_left:
+			shape_polygons.append(_make_corner_fillet_polygon(center + Vector2(-r, r), -1.0, 1.0, r))
+		if right and up and not up_right:
+			shape_polygons.append(_make_corner_fillet_polygon(center + Vector2(r, -r), 1.0, -1.0, r))
+		if left and up and not up_left:
+			shape_polygons.append(_make_corner_fillet_polygon(center + Vector2(-r, -r), -1.0, -1.0, r))
+
+	var merged_polygons := _merge_visual_polygons(shape_polygons)
+	for polygon in merged_polygons:
+		if polygon.size() < 3:
+			continue
+		var fill := Polygon2D.new()
+		fill.color = fill_tint
+		fill.polygon = polygon
+		visual_root.add_child(fill)
+		_add_outline_loop(visual_root, polygon, outline_glow)
+
+func _translate_polygon(points: PackedVector2Array, offset: Vector2) -> PackedVector2Array:
+	var translated := PackedVector2Array()
+	for point in points:
+		translated.append(point + offset)
+	return translated
+
+func _make_rect_polygon(center: Vector2, half_extents: Vector2) -> PackedVector2Array:
+	return PackedVector2Array([
+		center + Vector2(-half_extents.x, -half_extents.y),
+		center + Vector2(half_extents.x, -half_extents.y),
+		center + Vector2(half_extents.x, half_extents.y),
+		center + Vector2(-half_extents.x, half_extents.y),
+	])
+
+func _make_corner_fillet_polygon(corner_pos: Vector2, dir_x: float, dir_y: float, radius: float) -> PackedVector2Array:
+	var pts := PackedVector2Array()
+	pts.append(corner_pos)
+	var circle_center = corner_pos + Vector2(dir_x * radius, dir_y * radius)
+	var start_angle = Vector2(-dir_x, 0).angle()
+	var end_angle = Vector2(0, -dir_y).angle()
+	var steps := 12
+	for i in range(steps + 1):
+		var t := float(i) / float(steps)
+		var angle := lerp_angle(start_angle, end_angle, t)
+		pts.append(circle_center + Vector2(cos(angle), sin(angle)) * radius)
+	return pts
+
+func _merge_visual_polygons(polygons: Array) -> Array:
+	var merged: Array = []
+	for raw_polygon in polygons:
+		var candidate: PackedVector2Array = raw_polygon
+		if candidate.size() < 3:
+			continue
+		var index := 0
+		while index < merged.size():
+			var union: Array = Geometry2D.merge_polygons(merged[index], candidate)
+			if union.size() == 1:
+				candidate = union[0]
+				merged.remove_at(index)
+				index = 0
+				continue
+			index += 1
+		merged.append(candidate)
+	return merged
+
+func _add_outline_loop(body: Node2D, polygon: PackedVector2Array, color: Color) -> void:
+	var outline := Line2D.new()
+	outline.default_color = color
+	outline.width = 2.0
+	outline.joint_mode = Line2D.LINE_JOINT_ROUND
+	outline.closed = true
+	outline.points = polygon
+	body.add_child(outline)
 
 func _collect_pseudo_fixture_rewards() -> String:
 	var earned_gold := 0
@@ -1721,6 +2039,7 @@ func _ready() -> void:
 	DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
 	_build_arena()
 	_style_hud()
+	_build_fight_pause_ui()
 	_bootstrap_pseudo_pvp_foundation()
 	_show_menu()
 
@@ -1769,12 +2088,16 @@ func _input(event: InputEvent) -> void:
 		if event is InputEventKey:
 			var build_key := event as InputEventKey
 			if build_key.pressed and not build_key.echo:
-				if build_key.physical_keycode == KEY_R and pseudo_pending_shop_entry_id != "":
-					_rotate_pending_pseudo_item()
+				if (build_key.physical_keycode == KEY_R or build_key.physical_keycode == KEY_E) and pseudo_pending_shop_entry_id != "":
+					_rotate_pending_pseudo_item(1)
+					return
+				if build_key.physical_keycode == KEY_Q and pseudo_pending_shop_entry_id != "":
+					_rotate_pending_pseudo_item(-1)
 					return
 				if build_key.physical_keycode == KEY_ESCAPE and pseudo_pending_shop_entry_id != "":
 					pseudo_pending_shop_entry_id = ""
 					pseudo_pending_rotation = 0
+					_update_pseudo_placement_preview()
 					pseudo_build_status_text = "已取消当前背包选中。"
 					_build_shop_build_ui()
 					return
@@ -1784,6 +2107,11 @@ func _input(event: InputEvent) -> void:
 		else:
 			_show_menu()
 		return
+	if state == State.FIGHTING and match_active and event is InputEventKey:
+		var fight_key := event as InputEventKey
+		if fight_key.pressed and not fight_key.echo and fight_key.physical_keycode == KEY_ESCAPE:
+			_toggle_fight_pause()
+			return
 	if state != State.FIGHTING or not run_active or not match_active:
 		return
 	if targeting_skill_id != "":
@@ -2008,6 +2336,184 @@ func _style_button(button: Button, accent: Color) -> void:
 	button.add_theme_stylebox_override("pressed", _make_button_style(UI_PANEL_COLOR.darkened(0.08), accent))
 	button.add_theme_stylebox_override("focus", _make_button_style(UI_PANEL_COLOR, accent.lightened(0.2)))
 
+func _get_circle_points(radius: float, segments: int = 16) -> PackedVector2Array:
+	var points := PackedVector2Array()
+	for i in range(segments):
+		var angle := float(i) / float(segments) * TAU
+		points.append(Vector2(cos(angle), sin(angle)) * radius)
+	return points
+
+func _build_fight_pause_ui() -> void:
+	fight_ui_root = Control.new()
+	fight_ui_root.name = "FightUiRoot"
+	fight_ui_root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	fight_ui_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	fight_ui_root.process_mode = Node.PROCESS_MODE_ALWAYS
+	$UI.add_child(fight_ui_root)
+
+	# Speed Controls
+	fight_speed_container = HBoxContainer.new()
+	fight_speed_container.name = "FightSpeedContainer"
+	fight_speed_container.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	# Position it to the left of the pause button
+	fight_speed_container.position = Vector2(-540, 18)
+	fight_speed_container.size = Vector2(390, 40)
+	fight_speed_container.visible = false
+	fight_speed_container.alignment = BoxContainer.ALIGNMENT_END
+	fight_speed_container.add_theme_constant_override("separation", 6)
+	fight_speed_container.process_mode = Node.PROCESS_MODE_ALWAYS
+	fight_ui_root.add_child(fight_speed_container)
+
+	var speeds = [0.25, 0.5, 0.75, 1.0, 2.0, 4.0]
+	for s in speeds:
+		var btn = Button.new()
+		btn.text = str(s) + "x"
+		btn.custom_minimum_size = Vector2(54, 34)
+		btn.pressed.connect(_change_user_time_scale.bind(s))
+		_style_button(btn, Color(0.42, 0.65, 0.82))
+		fight_speed_container.add_child(btn)
+		fight_speed_buttons[s] = btn
+	
+	_refresh_speed_button_styles()
+
+	fight_pause_button = Button.new()
+	fight_pause_button.name = "FightPauseButton"
+	fight_pause_button.text = "暂停"
+	fight_pause_button.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	fight_pause_button.position = Vector2(-138, 18)
+	fight_pause_button.size = Vector2(118, 40)
+	fight_pause_button.visible = false
+	fight_pause_button.mouse_filter = Control.MOUSE_FILTER_STOP
+	fight_pause_button.process_mode = Node.PROCESS_MODE_ALWAYS
+	fight_pause_button.pressed.connect(_toggle_fight_pause)
+	_style_button(fight_pause_button, Color(0.88, 0.72, 0.46))
+	fight_ui_root.add_child(fight_pause_button)
+
+	fight_pause_overlay = Control.new()
+	fight_pause_overlay.name = "FightPauseOverlay"
+	fight_pause_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
+	fight_pause_overlay.visible = false
+	fight_pause_overlay.mouse_filter = Control.MOUSE_FILTER_STOP
+	fight_pause_overlay.process_mode = Node.PROCESS_MODE_ALWAYS
+	fight_ui_root.add_child(fight_pause_overlay)
+
+	var overlay_bg := ColorRect.new()
+	overlay_bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	overlay_bg.mouse_filter = Control.MOUSE_FILTER_STOP
+	overlay_bg.color = Color(0.04, 0.05, 0.07, 0.72)
+	fight_pause_overlay.add_child(overlay_bg)
+
+	var panel := PanelContainer.new()
+	panel.set_anchors_preset(Control.PRESET_CENTER)
+	panel.position = Vector2(-190, -150)
+	panel.size = Vector2(380, 300)
+	panel.mouse_filter = Control.MOUSE_FILTER_STOP
+	panel.process_mode = Node.PROCESS_MODE_ALWAYS
+	panel.add_theme_stylebox_override("panel", _make_button_style(UI_PANEL_COLOR, UI_PANEL_BORDER))
+	fight_pause_overlay.add_child(panel)
+
+	var root := VBoxContainer.new()
+	root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	root.alignment = BoxContainer.ALIGNMENT_CENTER
+	root.add_theme_constant_override("separation", 14)
+	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	panel.add_child(root)
+
+	var title := Label.new()
+	title.text = "战斗已暂停"
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title.custom_minimum_size = Vector2(0, 40)
+	title.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_style_label(title, 28, UI_TEXT_COLOR, 5)
+	root.add_child(title)
+
+	var sub := Label.new()
+	sub.text = "你可以继续战斗，或直接返回主菜单。"
+	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	sub.custom_minimum_size = Vector2(0, 44)
+	sub.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_style_label(sub, 18, UI_MUTED_TEXT_COLOR, 4)
+	root.add_child(sub)
+
+	var resume_button := Button.new()
+	resume_button.text = "继续战斗"
+	resume_button.custom_minimum_size = Vector2(0, 48)
+	resume_button.mouse_filter = Control.MOUSE_FILTER_STOP
+	resume_button.process_mode = Node.PROCESS_MODE_ALWAYS
+	resume_button.pressed.connect(_resume_fight_from_pause)
+	_style_button(resume_button, Color(0.54, 0.82, 0.62))
+	root.add_child(resume_button)
+
+	var win_button := Button.new()
+	win_button.text = _ui_text("window_mode")
+	win_button.custom_minimum_size = Vector2(0, 48)
+	win_button.mouse_filter = Control.MOUSE_FILTER_STOP
+	win_button.process_mode = Node.PROCESS_MODE_ALWAYS
+	win_button.pressed.connect(_toggle_window_mode)
+	_style_button(win_button, Color(0.42, 0.72, 0.80))
+	root.add_child(win_button)
+
+	var menu_button := Button.new()
+	menu_button.text = "返回主菜单"
+	menu_button.custom_minimum_size = Vector2(0, 48)
+	menu_button.mouse_filter = Control.MOUSE_FILTER_STOP
+	menu_button.process_mode = Node.PROCESS_MODE_ALWAYS
+	menu_button.pressed.connect(_return_to_menu_from_pause)
+	_style_button(menu_button, Color(0.82, 0.62, 0.62))
+	root.add_child(menu_button)
+
+func _is_fight_pause_open() -> bool:
+	return is_instance_valid(fight_pause_overlay) and fight_pause_overlay.visible
+
+func _set_fight_pause_button_visible(visible: bool) -> void:
+	if is_instance_valid(fight_pause_button):
+		fight_pause_button.visible = visible
+	if is_instance_valid(fight_speed_container):
+		fight_speed_container.visible = visible
+
+func _change_user_time_scale(scale: float) -> void:
+	user_time_scale = scale
+	if targeting_skill_id == "":
+		Engine.time_scale = user_time_scale
+	_refresh_speed_button_styles()
+
+func _refresh_speed_button_styles() -> void:
+	for s in fight_speed_buttons:
+		var btn = fight_speed_buttons[s] as Button
+		if btn == null or not is_instance_valid(btn):
+			continue
+		if abs(s - user_time_scale) < 0.01:
+			_style_button(btn, Color(0.92, 0.82, 0.32)) # Gold for active
+		else:
+			_style_button(btn, Color(0.42, 0.65, 0.82)) # Normal blue
+
+func _close_fight_pause() -> void:
+	if is_instance_valid(fight_pause_overlay):
+		fight_pause_overlay.visible = false
+	if is_instance_valid(fight_pause_button):
+		fight_pause_button.text = "暂停"
+	get_tree().paused = false
+
+func _toggle_fight_pause() -> void:
+	if state != State.FIGHTING or not match_active:
+		return
+	if _is_fight_pause_open():
+		_resume_fight_from_pause()
+		return
+	if is_instance_valid(fight_pause_overlay):
+		fight_pause_overlay.visible = true
+	if is_instance_valid(fight_pause_button):
+		fight_pause_button.text = "继续"
+	get_tree().paused = true
+
+func _resume_fight_from_pause() -> void:
+	_close_fight_pause()
+
+func _return_to_menu_from_pause() -> void:
+	_close_fight_pause()
+	_show_menu()
+
 func _make_button_style(fill_color: Color, border_color: Color) -> StyleBoxFlat:
 	var style = StyleBoxFlat.new()
 	style.bg_color = fill_color
@@ -2052,29 +2558,6 @@ func _make_grid_cell_style(fill_color: Color, border_color: Color) -> StyleBoxFl
 	style.content_margin_bottom = 1
 	return style
 
-func _get_ffa_positions(count: int) -> Array[Vector2]:
-	var positions: Array[Vector2] = []
-	if count <= 0:
-		return positions
-	if count == 1:
-		positions.append(Vector2.ZERO)
-		return positions
-	var ring_radius = min(arena_size.x, arena_size.y) * 0.32
-	if count <= 8:
-		return _build_ring_positions(count, ring_radius)
-	var inner_count = max(3, int(ceil(float(count) / 3.0)))
-	var outer_count = count - inner_count
-	positions.append_array(_build_ring_positions(outer_count, ring_radius))
-	positions.append_array(_build_ring_positions(inner_count, ring_radius * 0.55, PI / float(inner_count)))
-	return positions
-
-func _build_ring_positions(count: int, radius: float, start_angle: float = -PI / 2.0) -> Array[Vector2]:
-	var positions: Array[Vector2] = []
-	for i in range(count):
-		var angle = start_angle + (TAU * float(i) / float(count))
-		positions.append(Vector2(cos(angle), sin(angle)) * radius)
-	return positions
-
 func _clear_balls() -> void:
 	for ball in balls:
 		if is_instance_valid(ball):
@@ -2092,6 +2575,8 @@ func _clear_arena_effects() -> void:
 		child.queue_free()
 
 func _cleanup_finished_match(preserve_ball: Ball = null) -> void:
+	_close_fight_pause()
+	_set_fight_pause_button_visible(false)
 	get_tree().paused = false
 	Engine.time_scale = 1.0
 	_clear_arena_effects()
@@ -2118,18 +2603,10 @@ func _free_menu() -> void:
 	menu_preview_ball = null
 	pseudo_tooltip_panel = null
 	pseudo_tooltip_body_label = null
+	_pseudo_placement_preview_node = null
 	if is_instance_valid(menu_node):
 		menu_node.queue_free()
 	menu_node = null
-
-func _set_selection_label(text: String, color: Color = UI_TEXT_COLOR) -> void:
-	if not is_instance_valid(menu_node):
-		return
-	var selection_label = menu_node.get_node_or_null("SelectionLabel") as Label
-	if selection_label == null:
-		return
-	selection_label.text = text
-	selection_label.add_theme_color_override("font_color", color)
 
 func _shift_menu_fighter_selection(step: int) -> void:
 	if not is_instance_valid(menu_node) or FIGHTERS.is_empty():
@@ -2157,7 +2634,6 @@ func _refresh_menu_fighter_card() -> void:
 		pick_button.text = _ui_text("start_as", [_get_localized_fighter_name(str(fighter.get("name", "STARTER")))])
 		_style_button(pick_button, fighter.get("color", UI_PANEL_BORDER))
 	_rebuild_menu_fighter_preview(fighter)
-	_set_selection_label(_ui_text("menu_hint"), UI_MUTED_TEXT_COLOR)
 
 func _rebuild_menu_fighter_preview(fighter: Dictionary) -> void:
 	if not is_instance_valid(menu_node):
@@ -2196,7 +2672,8 @@ func _begin_match() -> void:
 	_free_menu()
 	_cancel_skill_targeting()
 	mud_zones.clear()
-	Engine.time_scale = 1.0
+	_close_fight_pause()
+	Engine.time_scale = user_time_scale
 	state = State.FIGHTING
 	match_active = true
 	match_time = 0.0
@@ -2211,10 +2688,15 @@ func _begin_match() -> void:
 	restart_label.visible = false
 	left_stats.text = ""
 	right_stats.text = ""
+	_set_fight_pause_button_visible(true)
 
 func _show_menu() -> void:
+	_close_fight_pause()
+	_set_fight_pause_button_visible(false)
 	_cancel_skill_targeting()
 	Engine.time_scale = 1.0
+	user_time_scale = 1.0
+	_refresh_speed_button_styles()
 	state = State.MENU
 	pseudo_run_active = false
 	pseudo_in_self_test = false
@@ -2252,31 +2734,6 @@ func _show_menu() -> void:
 
 func _on_fighter_picked(index: int) -> void:
 	_start_pseudo_run(index)
-
-func _on_ffa_pressed() -> void:
-	_start_ffa()
-
-func _start_1v1() -> void:
-	_begin_match()
-
-	var left_fighter = FIGHTERS[pick_left]
-	var right_fighter = FIGHTERS[pick_right]
-	var left_ball = _spawn_fighter(left_fighter, Vector2(-150, -150))
-	var right_ball = _spawn_fighter(right_fighter, Vector2(150, -150))
-	left_ball.team_id = 0
-	right_ball.team_id = 1
-	left_ball.apply_central_impulse(Vector2(randf_range(-500, 500), randf_range(-500, 500)))
-	right_ball.apply_central_impulse(Vector2(randf_range(-500, 500), randf_range(-500, 500)))
-	_update_stats()
-
-func _start_ffa() -> void:
-	_begin_match()
-	var positions = _get_ffa_positions(FIGHTERS.size())
-	for i in range(FIGHTERS.size()):
-		var ball = _spawn_fighter(FIGHTERS[i], positions[i])
-		ball.team_id = i
-		ball.apply_central_impulse(Vector2(randf_range(-600, 600), randf_range(-600, 600)))
-	_update_stats()
 
 func _start_run(index: int) -> void:
 	run_active = true
@@ -2380,7 +2837,7 @@ func _scale_enemy_for_stage(ball: Ball, stage_number: int) -> void:
 		ball.sun_aura_damage_per_second += special_bonus * 0.9
 		ball.sun_aura_radius += special_bonus * 6.0
 	if ball.is_hanged_man_type:
-		ball.hanged_thread_max_count = mini(ball.hanged_thread_max_count + int(special_bonus), 24)
+		ball.hanged_thread_max_count = mini(ball.hanged_thread_max_count + int(special_bonus), 12)
 		ball.hanged_thread_radius += special_bonus * 0.5
 	if ball.is_moon_type:
 		ball.moon_afterimage_damage += special_bonus * 0.35
@@ -2627,7 +3084,7 @@ func _handle_targeting_input(event: InputEvent) -> void:
 func _cancel_skill_targeting() -> void:
 	targeting_skill_id = ""
 	barrier_has_anchor = false
-	Engine.time_scale = 1.0
+	Engine.time_scale = user_time_scale
 	queue_redraw()
 
 func _put_skill_on_cooldown(skill_id: String) -> void:
@@ -3238,6 +3695,17 @@ func _get_ball_summary(ball: Ball) -> String:
 		status += "  " + _ui_text("dead_tag")
 	else:
 		status += "  HP:" + _format_stat_value(ball.current_hp)
+	
+	# Add equipment info
+	if not ball.runtime_contact_mods.is_empty():
+		var mod_names: Array[String] = []
+		for mod_id in ball.runtime_contact_mods:
+			var item_def := ItemCatalog.get_item(mod_id)
+			if not item_def.is_empty():
+				mod_names.append(str(item_def.get("name", "道具")))
+		if not mod_names.is_empty():
+			status += "\n  装备: [" + ", ".join(mod_names) + "]"
+
 	if ball.is_justice_type:
 		status += "  JDG:" + _format_stat_value(ball.justice_counter_base_damage, 0.1)
 	elif ball.has_weapon:
@@ -3301,6 +3769,17 @@ func _build_player_stats(ball: Ball) -> String:
 	var base_min_speed: float = minf(base_max_speed * 0.6, 260.0)
 	var lines: PackedStringArray = []
 	lines.append(_ui_text("player_tag", [ball.ball_name]))
+	
+	# Add equipment info for player
+	if not ball.runtime_contact_mods.is_empty():
+		var mod_names: Array[String] = []
+		for mod_id in ball.runtime_contact_mods:
+			var item_def := ItemCatalog.get_item(mod_id)
+			if not item_def.is_empty():
+				mod_names.append(str(item_def.get("name", "道具")))
+		if not mod_names.is_empty():
+			lines.append("装备: [" + ", ".join(mod_names) + "]")
+
 	if not run_player_skills.is_empty():
 		lines.append(_ui_text("skill_tag"))
 		for i in range(mini(run_player_skills.size(), SKILL_SLOT_LABELS.size())):

@@ -40,21 +40,25 @@ static func save_player_setup(run_state: RunState) -> void:
 		
 	_save_to_disk()
 
-static func get_random_opponent(round_index: int) -> Dictionary:
+static func get_random_opponent(round_index: int, player_roster_size: int = -1) -> Dictionary:
 	_ensure_loaded()
 	
 	if _entries.is_empty():
 		return {}
 		
-	# Try to find entries with matching round index (+/- 1)
 	var candidates: Array[Dictionary] = []
 	for entry in _entries:
-		if abs(entry.get("round_index", 0) - round_index) <= 1:
+		if int(entry.get("round_index", 0)) == round_index:
 			candidates.append(entry)
-			
-	# If no close match, try any entry
-	if candidates.is_empty():
-		candidates = _entries
+
+	if player_roster_size >= 0 and not candidates.is_empty():
+		var same_size_candidates: Array[Dictionary] = []
+		for entry in candidates:
+			var roster = entry.get("roster", [])
+			if roster is Array and roster.size() == player_roster_size:
+				same_size_candidates.append(entry)
+		if not same_size_candidates.is_empty():
+			candidates = same_size_candidates
 		
 	if candidates.is_empty():
 		return {}

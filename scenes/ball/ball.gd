@@ -242,6 +242,7 @@ var _shotgun_timer: float = 0.0
 # Vampire properties
 var is_vampire_type: bool = false
 var grabbed_victim: Ball = null
+var grabbed_by_vampire: Ball = null
 var grab_timer: float = 0.0
 var grab_duration: float = 2.0
 var grab_cooldown: float = 0.0
@@ -607,7 +608,7 @@ func _on_builtin_collision_event(payload: Dictionary) -> void:
 	var contact_pos: Vector2 = payload.get("target_position", global_position)
 	
 	if collision_type == "ball_fixture" and target_node is StaticBody2D:
-		_handle_arena_fixture_collision(target_node)
+		_handle_arena_fixture_collision(target_node, contact_pos)
 	if is_laser_type and is_env_collision and target_node is StaticBody2D:
 		if laser_points.size() == 0 or laser_points[-1].distance_to(contact_pos) > 35.0:
 			laser_points.append(contact_pos)
@@ -720,12 +721,15 @@ func _handle_global_collision_event(payload: Dictionary) -> void:
 			_star_map_core_cooldown = 1.2
 			_trigger_star_map_meteor()
 
-func _handle_arena_fixture_collision(body: StaticBody2D) -> void:
+func _handle_arena_fixture_collision(body: StaticBody2D, contact_pos: Vector2 = Vector2.ZERO) -> void:
 	var item_id := str(body.get_meta("item_id", ""))
 	if item_id == "":
 		return
 	var fixture_team := int(body.get_meta("team_id", -1))
 	var is_friendly := team_id >= 0 and fixture_team == team_id
+	var resolved_contact_pos := contact_pos
+	if resolved_contact_pos == Vector2.ZERO:
+		resolved_contact_pos = _get_surface_anchor_point(body)
 	match item_id:
 		"oak_rebound_clamp":
 			if is_friendly:
@@ -762,7 +766,8 @@ func _handle_arena_fixture_collision(body: StaticBody2D) -> void:
 				var last_trigger_ms := int(body.get_meta(cooldown_key, 0))
 				if now_ms - last_trigger_ms >= 900:
 					body.set_meta(cooldown_key, now_ms)
-					_spawn_inkjet_nozzle_cloud(body.global_position, fixture_team)
+					var spray_origin := resolved_contact_pos.lerp(global_position, 0.18)
+					_spawn_inkjet_nozzle_cloud(spray_origin, fixture_team)
 		"coin_ladybug":
 			if is_friendly and team_id >= 0:
 				var hit_key := "coin_hits_%d" % team_id
@@ -1600,18 +1605,52 @@ func _start_grab(victim: Ball) -> void:
 	if victim.try_justice_block_from_point(global_position, maxf(1.0, drain_per_second * 0.35), self, linear_velocity.length()):
 		grab_cooldown = maxf(grab_cooldown, grab_cooldown_max * 0.6)
 		return
+	if victim.grabbed_by_vampire != null and is_instance_valid(victim.grabbed_by_vampire) and victim.grabbed_by_vampire != self:
+		victim._clear_vampire_grab_state()
 	grabbed_victim = victim
 	grab_timer = grab_duration
-	# Optional: change victim's state if they have an AI or special movement
-	# For now, we'll just forcefully move them in _physics_process
+	victim._apply_vampire_grab_state(self)
 	
 func _stop_grab() -> void:
 	if grabbed_victim:
+		grabbed_victim._clear_vampire_grab_state()
 		# Launch victim in a random direction
 		var launch_dir = Vector2.RIGHT.rotated(randf() * TAU)
 		grabbed_victim.apply_central_impulse(launch_dir * 600.0)
 		grabbed_victim = null
 	grab_cooldown = grab_cooldown_max
+
+func _apply_vampire_grab_state(source: Ball) -> void:
+	grabbed_by_vampire = source
+	_cancel_melee_attacks_for_vampire_grab()
+
+func _clear_vampire_grab_state() -> void:
+	grabbed_by_vampire = null
+
+func _is_attack_suppressed_by_vampire_grab() -> bool:
+	if grabbed_by_vampire == null:
+		return false
+	if not is_instance_valid(grabbed_by_vampire) or grabbed_by_vampire.is_dead or grabbed_by_vampire.grabbed_victim != self:
+		grabbed_by_vampire = null
+		return false
+	return true
+
+func _cancel_melee_attacks_for_vampire_grab() -> void:
+	_weapon_hit_timers.clear()
+	if is_strength_type:
+		_strength_axe_swing_timer = 0.0
+		_strength_axe_target = null
+		_strength_axe_hit_targets.clear()
+	if is_justice_type:
+		_justice_counter_timer = 0.0
+		_justice_counter_damage = 0.0
+		_justice_counter_fired = false
+	if is_death_type:
+		_death_state = DEATH_STATE_IDLE
+		_death_state_timer = 0.0
+		_death_target = null
+		_death_slash_hit_targets.clear()
+		_death_shadow_hit_targets.clear()
 
 func _physics_process(delta: float) -> void:
 	if is_dead:
@@ -1812,11 +1851,15 @@ func _physics_process(delta: float) -> void:
 		
 		queue_redraw() # To update cooldown bar
 
-	if is_death_type:
+	var attack_suppressed_by_vampire_grab := _is_attack_suppressed_by_vampire_grab()
+	if attack_suppressed_by_vampire_grab:
+		_cancel_melee_attacks_for_vampire_grab()
+
+	if is_death_type and not attack_suppressed_by_vampire_grab:
 		_update_death_state(delta)
-	if is_strength_type:
+	if is_strength_type and not attack_suppressed_by_vampire_grab:
 		_update_strength_axe(delta)
-	if is_justice_type:
+	if is_justice_type and not attack_suppressed_by_vampire_grab:
 		_update_justice_state(delta)
 	if is_hermit_type and _hermit_gaze_freeze_timer > 0.0:
 		_update_hermit_gaze(delta)
@@ -1947,7 +1990,8 @@ func _physics_process(delta: float) -> void:
 		weapon_angle += weapon_spin_speed * TAU * delta
 		queue_redraw()
 		_parry_cooldown = max(0.0, _parry_cooldown - delta)
-		_check_weapon_hits(delta)
+		if not attack_suppressed_by_vampire_grab:
+			_check_weapon_hits(delta)
 	
 	if is_laser_type and laser_points.size() >= 2:
 		_check_laser_damage()
@@ -1968,29 +2012,65 @@ func _integrate_forces(state: PhysicsDirectBodyState2D) -> void:
 	# 1. Boundary Clamping & Safety Recovery
 	# We use state.transform to move the body safely during physics integration
 	var current_pos := state.transform.origin
+	var previous_pos := current_pos - current_velocity * state.step
+	var arena_rect := _get_arena_inner_rect()
 	var clamped_pos := _clamp_point_to_arena(current_pos, ball_radius)
 	
 	if current_pos.distance_squared_to(clamped_pos) > 0.1:
 		state.transform.origin = clamped_pos
-		var push_back_dir := (clamped_pos - current_pos).normalized()
-		
-		# If moving INTO the boundary, reflect it
-		if current_velocity.dot(push_back_dir) < -0.05:
-			# Safety check: if reflect_dir is too close to opposite of current_velocity,
-			# it causes the "back and forth" bug.
-			var reflect_dir := push_back_dir
-			var reflection := current_velocity.bounce(reflect_dir)
+		if arena_rect.size.x > 0.0 and arena_rect.size.y > 0.0:
+			var margin := maxf(ball_radius, 0.0)
+			var min_x := arena_rect.position.x + margin
+			var max_x := arena_rect.end.x - margin
+			var min_y := arena_rect.position.y + margin
+			var max_y := arena_rect.end.y - margin
+			var hit_left := current_pos.x < min_x
+			var hit_right := current_pos.x > max_x
+			var hit_top := current_pos.y < min_y
+			var hit_bottom := current_pos.y > max_y
+			var reflect_x := (hit_left and current_velocity.x < 0.0) or (hit_right and current_velocity.x > 0.0)
+			var reflect_y := (hit_top and current_velocity.y < 0.0) or (hit_bottom and current_velocity.y > 0.0)
+			var reflected := false
 			
-			# Ensure we don't just reverse direction (avoiding 180 degree return)
-			# We force at least a 15-degree divergence if it's too close to a mirror bounce
-			if reflection.normalized().dot(-current_velocity.normalized()) > 0.96:
-				var jitter := Vector2.RIGHT.rotated(randf() * TAU) * 0.2
-				reflect_dir = (reflect_dir + jitter).normalized()
-				reflection = current_velocity.bounce(reflect_dir)
-
-			state.linear_velocity = reflection * 0.96
-			current_velocity = state.linear_velocity
-			current_speed = current_velocity.length()
+			# If both axes breach in the same frame, reflecting both would cause a
+			# full 180-degree reversal. Choose the wall that was likely hit first.
+			if reflect_x and reflect_y:
+				var hit_time_x := INF
+				var hit_time_y := INF
+				if absf(current_velocity.x) > 0.001:
+					var boundary_x := min_x if hit_left else max_x
+					hit_time_x = absf((boundary_x - previous_pos.x) / current_velocity.x)
+				if absf(current_velocity.y) > 0.001:
+					var boundary_y := min_y if hit_top else max_y
+					hit_time_y = absf((boundary_y - previous_pos.y) / current_velocity.y)
+				if hit_time_x < hit_time_y:
+					reflect_y = false
+				elif hit_time_y < hit_time_x:
+					reflect_x = false
+				elif absf(current_velocity.x) >= absf(current_velocity.y):
+					reflect_y = false
+				else:
+					reflect_x = false
+			
+			# Reflect using the breached wall axis only.
+			if reflect_x:
+				current_velocity.x = -current_velocity.x
+				reflected = true
+			if reflect_y:
+				current_velocity.y = -current_velocity.y
+				reflected = true
+			
+			if reflected:
+				var tangential_jitter := clampf(current_speed * 0.025, 8.0, 28.0)
+				if reflect_x and not reflect_y:
+					current_velocity.y += randf_range(-tangential_jitter, tangential_jitter)
+				elif reflect_y and not reflect_x:
+					current_velocity.x += randf_range(-tangential_jitter, tangential_jitter)
+				else:
+					current_velocity = current_velocity.rotated(randf_range(-0.08, 0.08))
+				state.linear_velocity = current_velocity * 0.96
+				current_velocity = state.linear_velocity
+				current_speed = current_velocity.length()
 
 	# 2. Special Steering (Vampire Homing)
 	if is_vampire_type and not is_dead and root_timer <= 0.0 and grabbed_victim == null:
@@ -2145,6 +2225,8 @@ func _check_priestess_hits() -> void:
 			break
 
 func _update_strength_axe(delta: float) -> void:
+	if _is_attack_suppressed_by_vampire_grab():
+		return
 	var hp_ratio = clampf(current_hp / max_hp, 0.0, 1.0)
 	var berserk_factor = 1.0 - hp_ratio
 	
@@ -2625,6 +2707,8 @@ func apply_justice_guard_damage(source_point: Vector2, incoming_damage: float, s
 	return incoming_damage * final_damage_ratio
 
 func _start_justice_counter(blocked_amount: float, source_angle: float) -> void:
+	if _is_attack_suppressed_by_vampire_grab():
+		return
 	if _justice_counter_cooldown > 0.0:
 		return
 	if _justice_guard_energy < justice_guard_energy_needed:
@@ -2639,6 +2723,8 @@ func _start_justice_counter(blocked_amount: float, source_angle: float) -> void:
 	_justice_counter_fired = false
 
 func _fire_justice_counter_wave() -> void:
+	if _is_attack_suppressed_by_vampire_grab():
+		return
 	if not is_instance_valid(get_parent()):
 		return
 		
@@ -2675,6 +2761,8 @@ func apply_gutted(stacks: int, duration: float, base_bleed: float, speed_bleed: 
 	queue_redraw()
 
 func _update_death_state(delta: float) -> void:
+	if _is_attack_suppressed_by_vampire_grab():
+		return
 	match _death_state:
 		DEATH_STATE_IDLE:
 			_update_death_idle(delta)
@@ -4221,8 +4309,11 @@ func reset_combat_state() -> void:
 	if is_laser_type:
 		laser_points.clear()
 	if is_vampire_type:
+		if is_instance_valid(grabbed_victim):
+			grabbed_victim._clear_vampire_grab_state()
 		grabbed_victim = null
 		grab_timer = 0.0
+	grabbed_by_vampire = null
 	if is_chariot_type:
 		_dash_timer = 0.0
 		_dash_prepare_timer = 0.0
@@ -4497,6 +4588,12 @@ func die() -> void:
 	if is_dead:
 		return
 	is_dead = true
+	if is_instance_valid(grabbed_by_vampire) and grabbed_by_vampire.grabbed_victim == self:
+		grabbed_by_vampire.grabbed_victim = null
+	grabbed_by_vampire = null
+	if is_vampire_type and is_instance_valid(grabbed_victim):
+		grabbed_victim._clear_vampire_grab_state()
+		grabbed_victim = null
 	if is_empress_type:
 		_clear_empress_spawnlings()
 	died.emit(self)

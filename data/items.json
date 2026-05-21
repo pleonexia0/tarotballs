@@ -303,7 +303,7 @@
       "name": "狮心铆钉",
       "name_en": "Lionheart Rivet",
       "stats": {
-        "base_damage": 1.0,
+        "base_damage": 0.8,
         "cooldown": 0.8
       },
       "tags": [

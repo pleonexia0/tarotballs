@@ -18,6 +18,9 @@ const UI_OUTLINE_COLOR = Color(0.03, 0.04, 0.06, 1.0)
 const UI_COLOR_HERO_MOD = Color(0.92, 0.78, 0.32)      # 金色：主将装备
 const UI_COLOR_ARENA_FIXTURE = Color(0.42, 0.72, 0.92) # 蓝色：环境障碍物
 const UI_COLOR_HERO_BALL = Color(0.85, 0.65, 0.95) # 紫色：主将球
+const ENEMY_MIRROR_HUE_SHIFT = 0.12
+const ENEMY_MIRROR_SAT_BOOST = 0.12
+const ENEMY_MIRROR_VALUE_BLEND = 0.16
 
 var ball_scene: PackedScene = preload("res://scenes/ball/ball.tscn")
 var ball_ai_script: GDScript = preload("res://scripts/ball_ai.gd")
@@ -1754,7 +1757,7 @@ func _start_pseudo_self_test() -> void:
 	enemy_active_ball = null
 	
 	# Try to pick from mirror library
-	var mirror_entry := MirrorLibrary.get_random_opponent(pseudo_run_state.round_index)
+	var mirror_entry := MirrorLibrary.get_random_opponent(pseudo_run_state.round_index, pseudo_run_state.roster.size())
 	
 	# Save current player setup to mirror library AFTER picking opponent
 	# to avoid fighting ourselves in the very first match.
@@ -1875,6 +1878,7 @@ func _spawn_pseudo_hero_ball(hero_id: String, pos: Vector2, team_id: int, item_p
 		return null
 	var ball := _spawn_fighter(fighters_data[fighter_index], pos)
 	ball.team_id = team_id
+	_apply_enemy_mirror_visual_variant(ball, hero_id, team_id)
 	
 	_apply_pseudo_hero_mods(ball, item_plan, extra_mods)
 	
@@ -1898,6 +1902,43 @@ func _spawn_pseudo_hero_ball(hero_id: String, pos: Vector2, team_id: int, item_p
 				ball.contact_damage_base = ball.dash_damage
 		ball._update_hp_display()
 	return ball
+
+func _player_roster_has_hero(hero_id: String) -> bool:
+	for hero_entry in pseudo_run_state.roster:
+		if str(hero_entry.get("hero_id", "")) == hero_id:
+			return true
+	return false
+
+func _make_enemy_mirror_color(base_color: Color) -> Color:
+	var shifted_hue := fposmod(base_color.h + ENEMY_MIRROR_HUE_SHIFT, 1.0)
+	var shifted_sat := clampf(base_color.s * (1.0 + ENEMY_MIRROR_SAT_BOOST), 0.25, 1.0)
+	var shifted_val := clampf(lerpf(base_color.v, 0.9, ENEMY_MIRROR_VALUE_BLEND), 0.18, 1.0)
+	return Color.from_hsv(shifted_hue, shifted_sat, shifted_val, base_color.a)
+
+func _make_laser_color(base_color: Color) -> Color:
+	var glow := base_color.lightened(0.22)
+	return Color(glow.r, glow.g, glow.b, 0.82)
+
+func _refresh_ball_team_colors(ball: Ball) -> void:
+	if not is_instance_valid(ball):
+		return
+	if ball.is_laser_type:
+		var laser_base := ball.ball_color
+		if ball.weapon_color.a > 0.01:
+			laser_base = ball.weapon_color
+		ball.laser_color = _make_laser_color(laser_base)
+
+func _apply_enemy_mirror_visual_variant(ball: Ball, hero_id: String, team_id: int) -> void:
+	if not is_instance_valid(ball):
+		return
+	if team_id != 1 or not _player_roster_has_hero(hero_id):
+		_refresh_ball_team_colors(ball)
+		return
+	ball.ball_color = _make_enemy_mirror_color(ball.ball_color)
+	if ball.weapon_color.a > 0.01:
+		ball.weapon_color = _make_enemy_mirror_color(ball.weapon_color)
+	_refresh_ball_team_colors(ball)
+	ball._update_visuals()
 
 func _apply_pseudo_hero_mods(ball: Ball, item_plan: Array, extra_mods: Array = []) -> void:
 	if not is_instance_valid(ball):
@@ -2879,8 +2920,12 @@ func _show_game_over(is_victory: bool) -> void:
 	var btn = Button.new()
 	btn.text = "返回主菜单"
 	btn.custom_minimum_size = Vector2(240, 60)
-	btn.pressed.connect(func(): get_tree().reload_current_scene())
+	btn.process_mode = Node.PROCESS_MODE_ALWAYS
+	btn.mouse_filter = Control.MOUSE_FILTER_STOP
+	btn.pressed.connect(_show_menu)
 	vbc.add_child(btn)
+	_style_button(btn, Color(0.82, 0.62, 0.62))
+	btn.grab_focus()
 	
 	# Reset state
 	pseudo_run_active = false
@@ -3574,6 +3619,7 @@ func _configure_fighter_ball(ball: Ball, fighter: Dictionary, include_ai: bool =
 	if ball.is_chariot_type:
 		ball.contact_damage_base = ball.dash_damage
 	
+	_refresh_ball_team_colors(ball)
 	ball._update_visuals()
 	ball._update_hp_display()
 

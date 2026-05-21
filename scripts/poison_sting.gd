@@ -28,10 +28,16 @@ func _ready() -> void:
 	tween.tween_property(self, "scale", Vector2.ONE, 0.3).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
 func _physics_process(delta: float) -> void:
-	for ball in _hit_cooldowns.keys():
-		_hit_cooldowns[ball] -= delta
-		if _hit_cooldowns[ball] <= 0:
-			_hit_cooldowns.erase(ball)
+	var expired: Array = []
+	for target in _hit_cooldowns.keys():
+		if not is_instance_valid(target):
+			expired.append(target)
+			continue
+		_hit_cooldowns[target] -= delta
+		if _hit_cooldowns[target] <= 0:
+			expired.append(target)
+	for target in expired:
+		_hit_cooldowns.erase(target)
 	
 	# Check for balls already overlapping since body_entered only fires once
 	for body in get_overlapping_bodies():

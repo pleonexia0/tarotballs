@@ -8,6 +8,9 @@ var silence_duration: float = 1.5
 var slow_multiplier: float = 0.76
 var _hit_cooldowns: Dictionary = {}
 
+func _ready() -> void:
+	top_level = true
+
 func _physics_process(delta: float) -> void:
 	duration -= delta
 	if duration <= 0.0:

@@ -29,14 +29,19 @@ func _physics_process(delta: float) -> void:
 	queue_redraw()
 
 func _bend_projectiles(delta: float) -> void:
+	if not is_instance_valid(source_ball):
+		return
 	for projectile_node in source_ball.get_tree().get_nodes_in_group("projectiles"):
-		if not (projectile_node is Node2D):
+		if not is_instance_valid(projectile_node) or not (projectile_node is Node2D):
 			continue
 		var projectile: Node2D = projectile_node
 		if projectile.is_queued_for_deletion():
 			continue
-		var projectile_source: Ball = projectile.get("source_ball") as Ball
-		if projectile_source == null or projectile_source == source_ball:
+		var raw_source = projectile.get("source_ball")
+		if not is_instance_valid(raw_source):
+			continue
+		var projectile_source: Ball = raw_source as Ball
+		if projectile_source == source_ball:
 			continue
 		if not source_ball.is_hostile_to_ball(projectile_source):
 			continue
@@ -60,8 +65,11 @@ func _release_projectiles() -> void:
 	_released = true
 	var retarget: Ball = source_ball._find_nearest_enemy() if is_instance_valid(source_ball) else null
 	for projectile_id_variant in _captured_projectiles.keys():
-		var projectile: Node2D = _captured_projectiles[projectile_id_variant] as Node2D
-		if projectile == null or not is_instance_valid(projectile) or projectile.is_queued_for_deletion():
+		var obj = _captured_projectiles[projectile_id_variant]
+		if not is_instance_valid(obj):
+			continue
+		var projectile: Node2D = obj as Node2D
+		if projectile == null or projectile.is_queued_for_deletion():
 			continue
 		var current_velocity := Vector2.ZERO
 		var velocity_variant = projectile.get("velocity")

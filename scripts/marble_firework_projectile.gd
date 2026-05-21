@@ -59,39 +59,63 @@ func set_launch_direction(direction: Vector2) -> void:
 	velocity = resolved_direction.normalized() * speed
 
 func _on_body_entered(body: Node) -> void:
-	if body == source_ball or is_queued_for_deletion():
+	if is_queued_for_deletion():
+		return
+	if is_instance_valid(source_ball) and body == source_ball:
 		return
 	if _try_damage_target(body):
 		return
-	if body is StaticBody2D or (body is RigidBody2D and body != source_ball):
+	if body is StaticBody2D or body is RigidBody2D:
 		_ricochet_from_node(body)
 
 func _on_area_entered(area: Area2D) -> void:
-	if area == source_ball or is_queued_for_deletion():
+	if is_queued_for_deletion():
+		return
+	if is_instance_valid(source_ball) and area == source_ball:
 		return
 	_try_damage_target(area)
 
 func _try_damage_target(target: Node) -> bool:
 	if not target.has_method("take_damage"):
 		return false
+	
 	var attacker: Ball = source_ball if is_instance_valid(source_ball) else null
-	if target is Ball:
-		var ball_target: Ball = target
+	
+	# Determine if target is a Ball or similar entity
+	var is_ball := target is Ball or target.get_class() == "RigidBody2D" and target.has_method("is_hostile_to_ball")
+	
+	if is_ball:
+		var ball_target: Ball = target as Ball
+		if ball_target == null: # Type cast failed but it's still a ball-like entity
+			ball_target = target
+			
 		if ball_target.is_dead:
 			return false
-		if attacker != null and not attacker.is_hostile_to_ball(ball_target):
-			return false
+			
+		# Hostility check
+		if attacker != null:
+			if not attacker.is_hostile_to_ball(ball_target):
+				return false
+		elif target.get("team_id") != null:
+			# If attacker is lost, try to avoid friendly fire by checking groups or metadata if available
+			# For now, if attacker is lost, we treat it as neutral (hostile to everyone)
+			pass
+			
 		var target_id := ball_target.get_instance_id()
 		if _hit_cooldowns.has(target_id):
-			return true
+			return true # Still count as hit to prevent passing through
+			
 		_hit_cooldowns[target_id] = 0.22
-		if ball_target.try_justice_block_from_point(global_position, damage, attacker, 110.0):
+		if ball_target.has_method("try_justice_block_from_point") and ball_target.try_justice_block_from_point(global_position, damage, attacker, 110.0):
 			_ricochet_from_point(ball_target.global_position)
 			return true
+			
 		ball_target.take_damage(damage, attacker)
-		ball_target._spawn_contact_effect_pulse(Color(1.0, 0.62, 0.18, 0.88), ball_target.ball_radius * 1.18)
+		if ball_target.has_method("_spawn_contact_effect_pulse"):
+			ball_target._spawn_contact_effect_pulse(Color(1.0, 0.62, 0.18, 0.88), ball_target.ball_radius * 1.18)
 		_ricochet_from_point(ball_target.global_position)
 		return true
+		
 	elif target is EmpressSpawnling:
 		var spawnling_target: EmpressSpawnling = target
 		if spawnling_target.is_dead:
@@ -101,16 +125,21 @@ func _try_damage_target(target: Node) -> bool:
 		spawnling_target.take_damage(damage, attacker)
 		_ricochet_from_point(spawnling_target.global_position)
 		return true
+	
+	# Fallback for other damageable objects
 	target.take_damage(damage, attacker)
 	_ricochet_from_node(target)
 	return true
 
 func _ricochet_from_node(node: Node) -> void:
-	var away_direction := velocity.normalized()
+	var current_dir := velocity.normalized()
+	var away_direction := -current_dir # Default to 180-degree bounce
 	if node is Node2D:
-		away_direction = (global_position - node.global_position).normalized()
-	if away_direction.length_squared() <= 0.001:
-		away_direction = velocity.normalized().rotated(PI)
+		var node_2d: Node2D = node as Node2D
+		var diff: Vector2 = global_position - node_2d.global_position
+		if diff.length_squared() > 0.001:
+			away_direction = diff.normalized()
+	
 	_ricochet_from_point(global_position - away_direction * 12.0)
 
 func _ricochet_from_point(point: Vector2) -> void:

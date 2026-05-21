@@ -1,422 +1,1004 @@
 {
   "items": [
     {
+      "category": "hero_mod",
+      "combat_text": "本球撞墙后进入充能状态；下一次撞击敌球时释放充能，造成额外伤害。",
+      "cost": 2.0,
+      "design_intent": "简单的蓄能件，鼓励利用反弹增强下一击。",
       "id": "spring_horseshoe",
       "name": "弹簧马蹄",
       "name_en": "Spring Horseshoe",
-      "category": "hero_mod",
-      "cost": 2,
-      "tags": ["动能", "蓄力"],
-      "combat_text": "本球撞墙后进入充能状态；下一次撞击敌球时释放充能，造成额外伤害。",
-      "design_intent": "简单的蓄能件，鼓励利用反弹增强下一击。"
+      "stats": {
+        "bonus_damage": 3.0
+      },
+      "tags": [
+        "动能",
+        "蓄力"
+      ]
     },
     {
+      "category": "hero_mod",
+      "combat_text": "本球质量增加且最高速度降低。被敌球高速撞击时，对攻击者造成反震伤害并将其猛力弹开。",
+      "cost": 3.0,
+      "design_intent": "重球防御件，适合对抗高速冲击。",
       "id": "leaden_heart",
       "name": "铅心坠",
       "name_en": "Leaden Heart",
-      "category": "hero_mod",
-      "cost": 3,
-      "tags": ["重型", "反震"],
-      "combat_text": "本球质量增加且最高速度降低。被敌球高速撞击时，对攻击者造成反震伤害并将其猛力弹开。",
-      "design_intent": "重球防御件，适合对抗高速冲击。"
+      "stats": {
+        "mass_scale": 1.25,
+        "radius_scale": 1.18,
+        "reflect_damage": 2.5,
+        "speed_scale": 0.92
+      },
+      "tags": [
+        "重型",
+        "反震"
+      ]
     },
     {
+      "category": "hero_mod",
+      "combat_text": "本球撞击敌方单位后，在原地产生一个短暂的暗影漩涡，牵引附近的投射物并干扰其轨迹。",
+      "cost": 4.0,
+      "design_intent": "投射物克制件，通过碰撞在场上留下防御点。",
       "id": "buzzing_gyro",
       "name": "蜂鸣陀螺",
       "name_en": "Buzzing Gyro",
-      "category": "hero_mod",
-      "cost": 4,
-      "tags": ["旋转", "虚空"],
-      "combat_text": "本球撞击敌方单位后，在原地产生一个短暂的暗影漩涡，牵引附近的投射物并干扰其轨迹。",
-      "design_intent": "投射物克制件，通过碰撞在场上留下防御点。"
+      "stats": {
+        "cooldown": 0.16,
+        "vortex_radius": 96.0
+      },
+      "tags": [
+        "旋转",
+        "虚空"
+      ]
     },
     {
+      "category": "hero_mod",
+      "combat_text": "本球撞墙后在墙面留下血色标记。集齐 3 个标记后，标记间会连接成血祭三角阵，对阵内敌人造成高额流血伤害。",
+      "cost": 4.0,
+      "design_intent": "阵法类构筑件，鼓励玩家有目的地规划弹射路线。",
       "id": "red_sap_ring",
       "name": "红浆齿环",
       "name_en": "Red Sap Ring",
-      "category": "hero_mod",
-      "cost": 4,
-      "tags": ["鲜血", "阵法"],
-      "combat_text": "本球撞墙后在墙面留下血色标记。集齐 3 个标记后，标记间会连接成血祭三角阵，对阵内敌人造成高额流血伤害。",
-      "design_intent": "阵法类构筑件，鼓励玩家有目的地规划弹射路线。"
+      "stats": {
+        "cooldown": 0.18,
+        "damage": 4.8
+      },
+      "tags": [
+        "鲜血",
+        "阵法"
+      ]
     },
     {
+      "category": "hero_mod",
+      "combat_text": "本球被敌球撞击时，会释放极寒封印，使攻击者在短时间内无法触发任何道具效果（沉默）。",
+      "cost": 4.0,
+      "design_intent": "防守型封招件，专门克制连撞流。",
       "id": "blue_salt_shell",
       "name": "蓝盐壳",
       "name_en": "Blue Salt Shell",
-      "category": "hero_mod",
-      "cost": 4,
-      "tags": ["寒霜", "沉默", "防御"],
-      "combat_text": "本球被敌球撞击时，会释放极寒封印，使攻击者在短时间内无法触发任何道具效果（沉默）。",
-      "design_intent": "防守型封招件，专门克制连撞流。"
+      "stats": {
+        "silence_duration": 1.0
+      },
+      "tags": [
+        "寒霜",
+        "沉默",
+        "防御"
+      ]
     },
     {
+      "category": "hero_mod",
+      "combat_text": "本球撞墙后获得短暂的精准窗口；期间下一次撞击敌球将造成显著的额外伤害。",
+      "cost": 3.0,
+      "design_intent": "反弹爆发件，提升精准弹射的收益。",
       "id": "polished_lens",
       "name": "抛光镜片",
       "name_en": "Polished Lens",
-      "category": "hero_mod",
-      "cost": 3,
-      "tags": ["精准", "爆发"],
-      "combat_text": "本球撞墙后获得短暂的精准窗口；期间下一次撞击敌球将造成显著的额外伤害。",
-      "design_intent": "反弹爆发件，提升精准弹射的收益。"
+      "stats": {
+        "window_duration": 0.6
+      },
+      "tags": [
+        "精准",
+        "爆发"
+      ]
     },
     {
+      "category": "hero_mod",
+      "combat_text": "本球被敌球撞击时，向四周爆发一圈铁蒺藜尖刺，对附近所有敌人造成伤害。",
+      "cost": 5.0,
+      "design_intent": "被动反伤件，提高防御球的视觉存在感。",
       "id": "iron_chestnut",
       "name": "铁栗子",
       "name_en": "Iron Chestnut",
-      "category": "hero_mod",
-      "cost": 5,
-      "tags": ["重型", "尖刺", "爆发"],
-      "combat_text": "本球被敌球撞击时，向四周爆发一圈铁蒺藜尖刺，对附近所有敌人造成伤害。",
-      "design_intent": "被动反伤件，提高防御球的视觉存在感。"
+      "stats": {
+        "cooldown": 0.8,
+        "spike_count": 8.0,
+        "spike_damage": 1.2
+      },
+      "tags": [
+        "重型",
+        "尖刺",
+        "爆发"
+      ]
     },
     {
+      "category": "hero_mod",
+      "combat_text": "本球每次撞墙叠加一层热风（最多 3 层）；下一次撞击敌球时消耗所有热风，每层造成 2.0 额外伤害。",
+      "cost": 5.0,
+      "design_intent": "火焰流蓄能件，适合高频弹墙构筑。",
       "id": "pocket_bellows",
       "name": "小风箱",
       "name_en": "Pocket Bellows",
-      "category": "hero_mod",
-      "cost": 5,
-      "tags": ["火焰", "蓄力"],
-      "combat_text": "本球每次撞墙叠加一层热风（最多 3 层）；下一次撞击敌球时消耗所有热风造成爆发伤害。",
-      "design_intent": "火焰流蓄能件，适合高频弹墙构筑。"
+      "stats": {
+        "damage_per_stack": 3.0,
+        "max_stacks": 3.0
+      },
+      "tags": [
+        "火焰",
+        "蓄力"
+      ]
     },
     {
+      "category": "hero_mod",
+      "combat_text": "本球靠近敌球时产生磁力链接，周期性地猛力将最近的敌球拉向自己。",
+      "cost": 4.0,
+      "design_intent": "主动控制件，强制增加碰撞机会。",
       "id": "magnet_button",
       "name": "磁石纽扣",
       "name_en": "Magnet Button",
-      "category": "hero_mod",
-      "cost": 4,
-      "tags": ["磁力", "牵引"],
-      "combat_text": "本球靠近敌球时产生磁力链接，周期性地猛力将最近的敌球拉向自己。",
-      "design_intent": "主动控制件，强制增加碰撞机会。"
+      "stats": {
+        "cooldown": 1.0,
+        "damage": 1.5
+      },
+      "tags": [
+        "磁力",
+        "牵引"
+      ]
     },
     {
+      "category": "hero_mod",
+      "combat_text": "本球撞击任何单位时，向前方释放一道月牙波纹，切割路径上的所有敌人。",
+      "cost": 5.0,
+      "design_intent": "穿透型输出件，增加碰撞时的视觉打击面。",
       "id": "crescent_cutter",
       "name": "月牙刀片",
       "name_en": "Crescent Cutter",
-      "category": "hero_mod",
-      "cost": 5,
-      "tags": ["锋刃", "波纹"],
-      "combat_text": "本球撞击任何单位时，向前方释放一道月牙波纹，切割路径上的所有敌人。",
-      "design_intent": "穿透型输出件，增加碰撞时的视觉打击面。"
+      "stats": {
+        "cooldown": 0.5,
+        "damage": 2.4,
+        "radius": 120.0
+      },
+      "tags": [
+        "锋刃",
+        "波纹"
+      ]
     },
     {
+      "category": "hero_mod",
+      "combat_text": "本球被敌球连续碰撞 3 次后，会触发一次骨骼爆鸣冲击波，震飞附近敌球并震散投射物。",
+      "cost": 6.0,
+      "design_intent": "受击反制件，提供极强的生存空间。",
       "id": "beetle_bulwark",
       "name": "胖甲虫壳",
       "name_en": "Beetle Bulwark",
-      "category": "hero_mod",
-      "cost": 6,
-      "tags": ["自然", "骨骼", "爆发"],
-      "combat_text": "本球被敌球连续碰撞 3 次后，会触发一次骨骼爆鸣冲击波，震飞附近敌球并震散投射物。",
-      "design_intent": "受击反制件，提供极强的生存空间。"
+      "stats": {
+        "cooldown": 1.6,
+        "radius": 230.0,
+        "trigger_hits": 3.0
+      },
+      "tags": [
+        "自然",
+        "骨骼",
+        "爆发"
+      ]
     },
     {
+      "category": "hero_mod",
+      "combat_text": "本球撞击敌球时，有概率生成一枚受诅咒的铜币。战斗结束后，这些铜币可能转化为金币。",
+      "cost": 4.0,
+      "design_intent": "经济类构筑件，将碰撞转化为长期优势。",
       "id": "lucky_copper_bell",
       "name": "幸运铜铃",
       "name_en": "Lucky Copper Bell",
-      "category": "hero_mod",
-      "cost": 4,
-      "tags": ["幸运", "财富"],
-      "combat_text": "本球撞击敌球时，有概率生成一枚受诅咒的铜币。战斗结束后，这些铜币可能转化为金币。",
-      "design_intent": "经济类构筑件，将碰撞转化为长期优势。"
+      "stats": {
+        "cooldown": 0.5
+      },
+      "tags": [
+        "幸运",
+        "财富"
+      ]
     },
     {
+      "category": "hero_mod",
+      "combat_text": "本球撞击敌球后，释放藤蔓将其钉在最近的墙壁上（定身）。",
+      "cost": 6.0,
+      "design_intent": "硬控类插件，适合配合陷阱或柱子。",
       "id": "vine_hook",
       "name": "葡萄藤钩",
       "name_en": "Vine Hook",
-      "category": "hero_mod",
-      "cost": 6,
-      "tags": ["自然", "束缚"],
-      "combat_text": "本球撞击敌球后，释放藤蔓将其钉在最近的墙壁上（定身）。",
-      "design_intent": "硬控类插件，适合配合陷阱或柱子。"
+      "stats": {
+        "pin_duration": 1.5
+      },
+      "tags": [
+        "自然",
+        "束缚"
+      ]
     },
     {
+      "category": "hero_mod",
+      "combat_text": "本球撞墙后在原地留下一个水银残影，持续沉默并减速经过该区域的敌球。",
+      "cost": 6.0,
+      "design_intent": "场地控制件，通过弹跳在场上布下大量减益区。",
       "id": "mercury_caster",
       "name": "水银脚轮",
       "name_en": "Mercury Caster",
-      "category": "hero_mod",
-      "cost": 6,
-      "tags": ["炼金", "残影"],
-      "combat_text": "本球撞墙后在原地留下一个水银残影，持续沉默并减速经过该区域的敌球。",
-      "design_intent": "场地控制件，通过弹跳在场上布下大量减益区。"
+      "stats": {
+        "cooldown": 0.8,
+        "silence_duration": 1.5,
+        "zone_radius": 34.0
+      },
+      "tags": [
+        "炼金",
+        "残影"
+      ]
     },
     {
+      "category": "hero_mod",
+      "combat_text": "场上每发生 8 次碰撞（不限来源），本球都会释放一次全屏雷击，打击随机敌球。",
+      "cost": 6.0,
+      "design_intent": "全场计数件，在混乱的乱斗中收益极高。",
       "id": "spark_patch",
       "name": "电光贴片",
       "name_en": "Spark Patch",
-      "category": "hero_mod",
-      "cost": 6,
-      "tags": ["雷电", "连锁"],
-      "combat_text": "场上每发生 5 次碰撞（不限来源），本球都会释放一次全屏雷击，打击随机敌球。",
-      "design_intent": "全场计数件，在混乱的乱斗中收益极高。"
+      "stats": {
+        "bolt_damage": 3.0,
+        "trigger_charge": 8.0
+      },
+      "tags": [
+        "雷电",
+        "连锁"
+      ]
     },
     {
+      "category": "hero_mod",
+      "combat_text": "本球撞击生命值低于 35% 的敌球时，造成巨额额外穿刺伤害。",
+      "cost": 5.0,
+      "design_intent": "补刀专用件，加快收割节奏。",
       "id": "raven_quill",
       "name": "乌鸦羽针",
       "name_en": "Raven Quill",
-      "category": "hero_mod",
-      "cost": 5,
-      "tags": ["暗影", "斩杀"],
-      "combat_text": "本球撞击生命值低于 35% 的敌球时，造成巨额额外穿刺伤害。",
-      "design_intent": "补刀专用件，加快收割节奏。"
+      "stats": {
+        "bonus_damage": 6.0,
+        "threshold": 0.35
+      },
+      "tags": [
+        "暗影",
+        "斩杀"
+      ]
     },
     {
+      "category": "hero_mod",
+      "combat_text": "本球若连续 3 秒未发生碰撞，则进入蓄势状态；下一次撞墙时将瞬移至最近敌人头顶并猛力砸落。",
+      "cost": 3.0,
+      "design_intent": "重球奇观件，将慢速劣势转化为爆发。",
       "id": "snail_pendulum",
       "name": "蜗牛钟摆",
       "name_en": "Snail Pendulum",
-      "category": "hero_mod",
-      "cost": 3,
-      "tags": ["蓄力", "瞬移"],
-      "combat_text": "本球若连续 3 秒未发生碰撞，则进入蓄势状态；下一次撞墙时将瞬移至最近敌人头顶并猛力砸落。",
-      "design_intent": "重球奇观件，将慢速劣势转化为爆发。"
+      "stats": {
+        "charge_time": 3.0,
+        "slam_damage": 3.9,
+        "slam_radius": 150.0
+      },
+      "tags": [
+        "蓄力",
+        "瞬移"
+      ]
     },
     {
+      "category": "hero_mod",
+      "combat_text": "本球受到伤害时，向攻击者喷出一道苍白射线；自身血量越低，射线越粗且伤害越高。",
+      "cost": 6.0,
+      "design_intent": "血量联动件，提供残血反杀的爆发力。",
       "id": "lionheart_rivet",
       "name": "狮心铆钉",
       "name_en": "Lionheart Rivet",
-      "category": "hero_mod",
-      "cost": 6,
-      "tags": ["勇气", "反击"],
-      "combat_text": "本球受到伤害时，向攻击者喷出一道苍白射线；自身血量越低，射线越粗且伤害越高。",
-      "design_intent": "血量联动件，提供残血反杀的爆发力。"
+      "stats": {
+        "base_damage": 1.0,
+        "cooldown": 0.8
+      },
+      "tags": [
+        "勇气",
+        "反击"
+      ]
     },
     {
+      "category": "hero_mod",
+      "combat_text": "本球的撞击伤害随当前实时速度动态提升。速度越快，视觉上的彗尾光效越强。",
+      "cost": 7.0,
+      "design_intent": "速度流核心，将机动性直接转化为破坏力。",
       "id": "glass_comet_tail",
       "name": "玻璃彗尾",
       "name_en": "Glass Comet Tail",
-      "category": "hero_mod",
-      "cost": 7,
-      "tags": ["动能", "速度"],
-      "combat_text": "本球的撞击伤害随当前实时速度动态提升。速度越快，视觉上的彗尾光效越强。",
-      "design_intent": "速度流核心，将机动性直接转化为破坏力。"
+      "stats": {
+        "speed_multiplier": 1.0
+      },
+      "tags": [
+        "动能",
+        "速度"
+      ]
     },
     {
+      "category": "hero_mod",
+      "combat_text": "本球每累计撞墙 4 次，释放一次生命脉冲并回复少量生命值。",
+      "cost": 2.0,
+      "design_intent": "基础续航件，鼓励利用环境进行回复。",
       "id": "biscuit_charm",
       "name": "饼干护符",
       "name_en": "Biscuit Charm",
-      "category": "hero_mod",
-      "cost": 2,
-      "tags": ["回复", "反弹"],
-      "combat_text": "本球每累计撞墙 4 次，释放一次生命脉冲并回复少量生命值。",
-      "design_intent": "基础续航件，鼓励利用环境进行回复。"
+      "stats": {
+        "heal_amount": 5.0,
+        "wall_hits_needed": 4.0
+      },
+      "tags": [
+        "回复",
+        "反弹"
+      ]
     },
     {
+      "category": "hero_mod",
+      "combat_text": "本球每场对局首次高速撞击敌球时，引发大范围黏液爆炸，使周围敌球大幅减速。",
+      "cost": 8.0,
+      "design_intent": "开局控场件，瞬间打乱敌方节奏。",
       "id": "molasses_bomb",
       "name": "黑糖炸弹",
       "name_en": "Molasses Bomb",
-      "category": "hero_mod",
-      "cost": 8,
-      "tags": ["爆炸", "减速"],
-      "combat_text": "本球每场对局首次高速撞击敌球时，引发大范围黏液爆炸，使周围敌球大幅减速。",
-      "design_intent": "开局控场件，瞬间打乱敌方节奏。"
+      "stats": {
+        "explosion_radius": 200.0,
+        "slow_duration": 3.0,
+        "slow_multiplier": 0.5
+      },
+      "tags": [
+        "爆炸",
+        "减速"
+      ]
     },
     {
+      "category": "hero_mod",
+      "combat_text": "本球撞墙后，运动方向会轻微偏向战场中心。有效防止球体在边缘陷入无效反弹。",
+      "cost": 5.0,
+      "design_intent": "手感优化件，让球始终保持在战斗区域。",
       "id": "fishbone_fin",
       "name": "鱼骨鳍",
       "name_en": "Fishbone Fin",
-      "category": "hero_mod",
-      "cost": 5,
-      "tags": ["导向", "技巧"],
-      "combat_text": "本球撞墙后，运动方向会轻微偏向战场中心。有效防止球体在边缘陷入无效反弹。",
-      "design_intent": "手感优化件，让球始终保持在战斗区域。"
+      "stats": {
+        "centering_force": 0.15
+      },
+      "tags": [
+        "导向",
+        "技巧"
+      ]
     },
     {
+      "category": "hero_mod",
+      "combat_text": "本球首次撞击敌球时造成减速与流血；若目标已在流血，则额外附加定身效果。",
+      "cost": 7.0,
+      "design_intent": "控制链核心，适合配合其他流血件。",
       "id": "wolftrap_jaw",
       "name": "狼牙夹",
       "name_en": "Wolftrap Jaw",
-      "category": "hero_mod",
-      "cost": 7,
-      "tags": ["流血", "定身"],
-      "combat_text": "本球首次撞击敌球时造成减速与流血；若目标已在流血，则额外附加定身效果。",
-      "design_intent": "控制链核心，适合配合其他流血件。"
+      "stats": {
+        "bleed_damage": 2.0,
+        "root_duration": 1.0,
+        "slow_multiplier": 0.6
+      },
+      "tags": [
+        "流血",
+        "定身"
+      ]
     },
     {
+      "category": "hero_mod",
+      "combat_text": "本球高速撞击敌球时附加灼烧；若目标已在灼烧，则引发一次小范围的火花爆炸。",
+      "cost": 8.0,
+      "design_intent": "火焰流核心，通过高频碰撞触发连锁伤害。",
       "id": "sunstone_clasp",
       "name": "太阳石扣",
       "name_en": "Sunstone Clasp",
-      "category": "hero_mod",
-      "cost": 8,
-      "tags": ["火焰", "连锁"],
-      "combat_text": "本球高速撞击敌球时附加灼烧；若目标已在灼烧，则引发一次小范围的火花爆炸。",
-      "design_intent": "火焰流核心，通过高频碰撞触发连锁伤害。"
+      "stats": {
+        "burn_damage": 1.5,
+        "cooldown": 0.6,
+        "explosion_damage": 8.0
+      },
+      "tags": [
+        "火焰",
+        "连锁"
+      ]
     },
     {
+      "category": "hero_mod",
+      "combat_text": "本球撞墙后，在撞击点产生一个弱引力场，将周围的敌球和投射物拉向墙壁。",
+      "cost": 9.0,
+      "design_intent": "高级控场件，可以破坏敌人的跑位。",
       "id": "hollow_pearl",
       "name": "空洞珍珠",
       "name_en": "Hollow Pearl",
-      "category": "hero_mod",
-      "cost": 9,
-      "tags": ["虚空", "吸引"],
-      "combat_text": "本球撞墙后，在撞击点产生一个弱引力场，将周围的敌球和投射物拉向墙壁。",
-      "design_intent": "高级控场件，可以破坏敌人的跑位。"
+      "stats": {
+        "attract_force": 400.0,
+        "cooldown": 1.2,
+        "radius": 124.0
+      },
+      "tags": [
+        "虚空",
+        "吸引"
+      ]
     },
     {
+      "category": "hero_mod",
+      "combat_text": "本球每累计撞击 5 次，向随机敌球发射 3 根带有追踪性能的毒针。",
+      "cost": 8.0,
+      "design_intent": "碰撞奖励件，提供额外的远程干扰。",
       "id": "bee_needle_box",
       "name": "蜜蜂针匣",
       "name_en": "Bee Needle Box",
-      "category": "hero_mod",
-      "cost": 8,
-      "tags": ["毒", "弹幕"],
-      "combat_text": "本球每累计撞击 5 次，向随机敌球发射 3 根带有追踪性能的毒针。",
-      "design_intent": "碰撞奖励件，提供额外的远程干扰。"
+      "stats": {
+        "damage": 1.0,
+        "needle_count": 3.0,
+        "poison_damage": 1.0,
+        "poison_duration": 2.4,
+        "trigger_hits": 5.0
+      },
+      "tags": [
+        "毒",
+        "弹幕"
+      ]
     },
     {
+      "category": "hero_mod",
+      "combat_text": "本球撞击柱子后，释放一次致盲闪光，对周围所有敌人造成小额伤害并使其短暂沉默。",
+      "cost": 7.0,
+      "design_intent": "柱子联动件，将场地障碍变为进攻节点。",
       "id": "bone_sparkplug",
       "name": "骨白火花塞",
       "name_en": "Bone Sparkplug",
-      "category": "hero_mod",
-      "cost": 7,
-      "tags": ["机械", "闪光"],
-      "combat_text": "本球撞击柱子后，释放一次致盲闪光，对周围所有敌人造成小额伤害并使其短暂沉默。",
-      "design_intent": "柱子联动件，将场地障碍变为进攻节点。"
+      "stats": {
+        "cooldown": 0.7,
+        "damage": 1.3,
+        "silence_duration": 0.8
+      },
+      "tags": [
+        "机械",
+        "闪光"
+      ]
     },
     {
+      "category": "hero_mod",
+      "combat_text": "本球撞击敌球时，在原地释放一团瘟疫迷雾，持续对区域内的敌人造成毒伤。",
+      "cost": 6.0,
+      "design_intent": "区域伤害件，在混战区制造持续威胁。",
       "id": "cedar_sachet",
       "name": "雪松药囊",
       "name_en": "Cedar Sachet",
-      "category": "hero_mod",
-      "cost": 6,
-      "tags": ["自然", "瘟疫"],
-      "combat_text": "本球撞击敌球时，在原地释放一团瘟疫迷雾，持续对区域内的敌人造成毒伤。",
-      "design_intent": "区域伤害件，在混战区制造持续威胁。"
+      "stats": {
+        "cooldown": 1.5,
+        "poison_damage": 2.0,
+        "radius": 98.0
+      },
+      "tags": [
+        "自然",
+        "瘟疫"
+      ]
     },
     {
+      "category": "hero_mod",
+      "combat_text": "本球撞墙后留下回声残影。当下一次撞击敌球时，所有残影将化作导弹射向该目标。",
+      "cost": 5.0,
+      "design_intent": "爆发类插件，鼓励多重反弹后进行一击必杀。",
       "id": "echo_shell",
       "name": "回声贝",
       "name_en": "Echo Shell",
-      "category": "hero_mod",
-      "cost": 5,
-      "tags": ["回声", "弹幕"],
-      "combat_text": "本球撞墙后留下回声残影。当下一次撞击敌球时，所有残影将化作导弹射向该目标。",
-      "design_intent": "爆发类插件，鼓励多重反弹后进行一击必杀。"
+      "stats": {
+        "max_afterimages": 3.0,
+        "missile_damage": 3.0
+      },
+      "tags": [
+        "回声",
+        "弹幕"
+      ]
     },
     {
+      "category": "hero_mod",
+      "combat_text": "本球每累计发生 5 次碰撞，召唤一颗巨大的陨石砸向最近的敌人。",
+      "cost": 15.0,
+      "design_intent": "后期终极核心，提供极高频的高额大范围伤害。",
       "id": "star_map_core",
       "name": "星图核心",
       "name_en": "Star Map Core",
-      "category": "hero_mod",
-      "cost": 15,
-      "tags": ["核心", "陨石"],
-      "combat_text": "本球每累计发生 5 次碰撞，召唤一颗巨大的陨石砸向最近的敌人。",
-      "design_intent": "后期终极核心，提供极高频的高额大范围伤害。"
+      "stats": {
+        "cooldown": 1.2,
+        "meteor_damage": 8.0,
+        "trigger_count": 5.0
+      },
+      "tags": [
+        "核心",
+        "陨石"
+      ]
     },
     {
+      "category": "hero_mod",
+      "combat_text": "周期性在场中央开启磁暴场；本球穿过该场域可获得充能。充能后下一次撞击敌球将引发剧烈的连锁闪电。",
+      "cost": 9.0,
+      "design_intent": "节奏感极强的奇观件，要求玩家主动走位接取充能。",
       "id": "magnet_storm_crown",
       "name": "磁暴柱冠",
       "name_en": "Magnet Storm Crown",
-      "category": "hero_mod",
-      "cost": 9,
-      "tags": ["磁力", "雷电"],
-      "combat_text": "周期性在场中央开启磁暴场；本球穿过该场域可获得充能。充能后下一次撞击敌球将引发剧烈的连锁闪电。",
-      "design_intent": "节奏感极强的奇观件，要求玩家主动走位接取充能。"
+      "stats": {
+        "active_duration": 1.4,
+        "chain_radius": 190.0,
+        "field_radius": 160.0,
+        "interval": 1.8,
+        "primary_damage": 10.0,
+        "split_damage": 5.0
+      },
+      "tags": [
+        "磁力",
+        "雷电"
+      ]
     },
     {
+      "category": "arena_fixture",
+      "combat_text": "我方球撞击该柱子后，反弹速度大幅提升。敌方球只正常反弹。",
+      "cost": 3.0,
+      "design_intent": "基础加速点，优化我方球的机动性。",
       "id": "oak_rebound_clamp",
       "name": "橡木弹板箍",
       "name_en": "Oak Rebound Clamp",
-      "category": "arena_fixture",
       "shape": "1x1",
-      "shape_cells": [[0, 0]],
-      "cost": 3,
-      "tags": ["环境", "反弹"],
-      "combat_text": "我方球撞击该柱子后，反弹速度大幅提升。敌方球只正常反弹。",
-      "design_intent": "基础加速点，优化我方球的机动性。"
+      "shape_cells": [
+        [
+          0.0,
+          0.0
+        ]
+      ],
+      "stats": {
+        "speed_multiplier": 1.2
+      },
+      "tags": [
+        "环境",
+        "反弹"
+      ]
     },
     {
+      "category": "arena_fixture",
+      "combat_text": "我方球高速撞击该柱子时获得额外加速，并向最近敌球释放一道自动寻敌的电弧。",
+      "cost": 5.0,
+      "design_intent": "进攻型场地件，将障碍物转化为炮塔。",
       "id": "spark_rail",
       "name": "火花导轨",
       "name_en": "Spark Rail",
-      "category": "arena_fixture",
       "shape": "1x2",
-      "shape_cells": [[0, 0], [0, 1]],
-      "cost": 5,
-      "tags": ["环境", "雷电"],
-      "combat_text": "我方球高速撞击该柱子时获得额外加速，并向最近敌球释放一道自动寻敌的电弧。",
-      "design_intent": "进攻型场地件，将障碍物转化为炮塔。"
+      "shape_cells": [
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          1.0
+        ]
+      ],
+      "stats": {
+        "bolt_damage": 4.0,
+        "bolt_range": 260.0,
+        "speed_multiplier": 1.28
+      },
+      "tags": [
+        "环境",
+        "雷电"
+      ]
     },
     {
+      "category": "arena_fixture",
+      "combat_text": "任意球撞击该柱子后，在周围生成一片短暂湿滑区域，使经过的敌球速度降低。",
+      "cost": 4.0,
+      "design_intent": "低成本控场件，干扰敌人路线。",
       "id": "mossy_coldwell",
       "name": "青苔冷泉",
       "name_en": "Mossy Coldwell",
-      "category": "arena_fixture",
       "shape": "2x1",
-      "shape_cells": [[0, 0], [1, 0]],
-      "cost": 4,
-      "tags": ["环境", "减速"],
-      "combat_text": "任意球撞击该柱子后，在周围生成一片短暂湿滑区域，使经过的敌球速度降低。",
-      "design_intent": "低成本控场件，干扰敌人路线。"
+      "shape_cells": [
+        [
+          0.0,
+          0.0
+        ],
+        [
+          1.0,
+          0.0
+        ]
+      ],
+      "stats": {
+        "effect_radius": 140.0,
+        "slow_duration": 1.25,
+        "slow_multiplier": 0.74
+      },
+      "tags": [
+        "环境",
+        "减速"
+      ]
     },
     {
+      "category": "arena_fixture",
+      "combat_text": "我方球每撞击该柱子 5 次，本场战斗后有概率获得 1 金币（上限 3 金币）。",
+      "cost": 5.0,
+      "design_intent": "刷钱专用件，改变玩家对柱子的利用策略。",
       "id": "coin_ladybug",
       "name": "投币瓢虫",
       "name_en": "Coin Ladybug",
-      "category": "arena_fixture",
       "shape": "1x1",
-      "shape_cells": [[0, 0]],
-      "cost": 5,
-      "tags": ["环境", "财富"],
-      "combat_text": "我方球每撞击该柱子 5 次，本场战斗后有概率获得 1 金币（上限 2 金币）。",
-      "design_intent": "刷钱专用件，改变玩家对柱子的利用策略。"
+      "shape_cells": [
+        [
+          0.0,
+          0.0
+        ]
+      ],
+      "stats": {
+        "hits_needed": 5.0,
+        "max_coins": 3.0
+      },
+      "tags": [
+        "环境",
+        "财富"
+      ]
     },
     {
+      "category": "arena_fixture",
+      "combat_text": "敌方球撞击该柱子后喷出一团黑墨云，区域内的敌人将被减速并受到沉默干扰。",
+      "cost": 6.0,
+      "design_intent": "防守型陷阱，有效阻止敌人的连击。",
       "id": "inkjet_nozzle",
       "name": "乌墨喷口",
       "name_en": "Inkjet Nozzle",
-      "category": "arena_fixture",
       "shape": "L型",
-      "shape_cells": [[0, 0], [0, 1], [1, 1]],
-      "cost": 6,
-      "tags": ["环境", "暗影"],
-      "combat_text": "敌方球撞击该柱子后喷出一团黑墨云，区域内的敌人将被减速并受到沉默干扰。",
-      "design_intent": "防守型陷阱，有效阻止敌人的连击。"
+      "shape_cells": [
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          1.0
+        ],
+        [
+          1.0,
+          1.0
+        ]
+      ],
+      "stats": {
+        "cloud_radius": 120.0,
+        "cooldown": 0.9,
+        "silence_duration": 1.2,
+        "slow_multiplier": 0.6
+      },
+      "tags": [
+        "环境",
+        "暗影"
+      ]
     },
     {
+      "category": "arena_fixture",
+      "combat_text": "敌方球撞击该柱子时受到刺伤并附加流血；我方自然标签球撞击时不受影响。",
+      "cost": 7.0,
+      "design_intent": "针对型陷阱，适合配合控制技能将敌人推向柱子。",
       "id": "rose_thorn_collar",
       "name": "蔷薇刺环",
       "name_en": "Rose Thorn Collar",
-      "category": "arena_fixture",
       "shape": "2x2",
-      "shape_cells": [[0, 0], [1, 0], [0, 1], [1, 1]],
-      "cost": 7,
-      "tags": ["环境", "流血"],
-      "combat_text": "敌方球撞击该柱子时受到刺伤并附加流血；我方自然标签球撞击时不受影响。",
-      "design_intent": "针对型陷阱，适合配合控制技能将敌人推向柱子。"
+      "shape_cells": [
+        [
+          0.0,
+          0.0
+        ],
+        [
+          1.0,
+          0.0
+        ],
+        [
+          0.0,
+          1.0
+        ],
+        [
+          1.0,
+          1.0
+        ]
+      ],
+      "stats": {
+        "bleed_damage": 3.4,
+        "damage": 4.5
+      },
+      "tags": [
+        "环境",
+        "流血"
+      ]
     },
     {
+      "category": "arena_fixture",
+      "combat_text": "任意球撞击该柱子时，向随机方向发射数枚反弹弹珠，对命中的敌球造成伤害。",
+      "cost": 8.0,
+      "design_intent": "制造混乱的场面，提供不可预知的流弹输出。",
       "id": "marble_firework_box",
       "name": "弹珠烟花盒",
       "name_en": "Marble Firework Box",
-      "category": "arena_fixture",
       "shape": "T型",
-      "shape_cells": [[0, 0], [1, 0], [2, 0], [1, 1]],
-      "cost": 8,
-      "tags": ["环境", "弹幕"],
-      "combat_text": "任意球撞击该柱子时，向随机方向发射数枚反弹弹珠，对命中的敌球造成伤害。",
-      "design_intent": "制造混乱的场面，提供不可预知的流弹输出。"
+      "shape_cells": [
+        [
+          0.0,
+          0.0
+        ],
+        [
+          1.0,
+          0.0
+        ],
+        [
+          2.0,
+          0.0
+        ],
+        [
+          1.0,
+          1.0
+        ]
+      ],
+      "stats": {
+        "damage": 3.0,
+        "projectile_count": 5.0
+      },
+      "tags": [
+        "环境",
+        "弹幕"
+      ]
     },
     {
+      "category": "arena_fixture",
+      "combat_text": "敌方球撞击后获得灼烧；若已在灼烧状态，则该柱子会吞噬火焰并引发猛烈的熔毁爆炸。",
+      "cost": 10.0,
+      "design_intent": "火焰流场地核心，提供极高上限的爆发。",
       "id": "hungry_furnace",
       "name": "贪吃熔炉",
       "name_en": "Hungry Furnace",
-      "category": "arena_fixture",
       "shape": "2x2",
-      "shape_cells": [[0, 0], [1, 0], [0, 1], [1, 1]],
-      "cost": 10,
-      "tags": ["环境", "火焰"],
-      "combat_text": "敌方球撞击后获得灼烧；若已在灼烧状态，则该柱子会吞噬火焰并引发猛烈的熔毁爆炸。",
-      "design_intent": "火焰流场地核心，提供极高上限的爆发。"
+      "shape_cells": [
+        [
+          0.0,
+          0.0
+        ],
+        [
+          1.0,
+          0.0
+        ],
+        [
+          0.0,
+          1.0
+        ],
+        [
+          1.0,
+          1.0
+        ]
+      ],
+      "stats": {
+        "burn_damage": 2.0,
+        "explosion_damage": 12.0
+      },
+      "tags": [
+        "环境",
+        "火焰"
+      ]
     },
     {
+      "category": "arena_fixture",
+      "combat_text": "我方球撞击后，运动方向被修正至环形轨道并获得显著加速；连续碰撞可维持极高初速。",
+      "cost": 15.0,
+      "design_intent": "后期速度流核心，将柱子变为超高速加速通道。",
       "id": "pocket_orbit_gate",
       "name": "小宇宙环门",
       "name_en": "Pocket Orbit Gate",
-      "category": "arena_fixture",
       "shape": "十字型",
-      "shape_cells": [[1, 0], [0, 1], [1, 1], [2, 1], [1, 2]],
-      "cost": 15,
-      "tags": ["环境", "核心"],
-      "combat_text": "我方球撞击后，运动方向被修正至环形轨道并获得显著加速；连续碰撞可维持极高初速。",
-      "design_intent": "后期速度流核心，将柱子变为超高速加速通道。"
+      "shape_cells": [
+        [
+          1.0,
+          0.0
+        ],
+        [
+          0.0,
+          1.0
+        ],
+        [
+          1.0,
+          1.0
+        ],
+        [
+          2.0,
+          1.0
+        ],
+        [
+          1.0,
+          2.0
+        ]
+      ],
+      "stats": {
+        "orbit_duration": 2.5,
+        "speed_bonus": 1.6
+      },
+      "tags": [
+        "环境",
+        "核心"
+      ]
+    },
+    {
+      "category": "hero_ball",
+      "combat_text": "正面迎敌，抵消前方攻击，并反击蓄力审判波。",
+      "cost": 20.0,
+      "design_intent": "核心主将：防御反击流。",
+      "id": "hero_justice",
+      "name": "正义",
+      "name_en": "Justice",
+      "tags": [
+        "主将",
+        "防御"
+      ]
+    },
+    {
+      "category": "hero_ball",
+      "combat_text": "狂战士型球体，瞬劈挥斧并突进，血越少越凶。",
+      "cost": 20.0,
+      "design_intent": "核心主将：残血爆发流。",
+      "id": "hero_strength",
+      "name": "力量",
+      "name_en": "Strength",
+      "tags": [
+        "主将",
+        "狂战"
+      ]
+    },
+    {
+      "category": "hero_ball",
+      "combat_text": "旋转死寂凝视，冻结双方 3 秒，并持续处决被照到的敌人。",
+      "cost": 20.0,
+      "design_intent": "核心主将：强力控制流。",
+      "id": "hero_hermit",
+      "name": "隐者",
+      "name_en": "Hermit",
+      "tags": [
+        "主将",
+        "控制"
+      ]
+    },
+    {
+      "category": "hero_ball",
+      "combat_text": "孵化缓慢猎群，小球会扑上目标并持续啃噬。",
+      "cost": 20.0,
+      "design_intent": "核心主将：人海战术流。",
+      "id": "hero_empress",
+      "name": "女皇",
+      "name_en": "Empress",
+      "tags": [
+        "主将",
+        "召唤"
+      ]
+    },
+    {
+      "category": "hero_ball",
+      "combat_text": "每 7 秒发动九宫格清洗，爆炸重塑全场站位，自身体量极重。",
+      "cost": 20.0,
+      "design_intent": "核心主将：全场控制流。",
+      "id": "hero_emperor",
+      "name": "皇帝",
+      "name_en": "Emperor",
+      "tags": [
+        "主将",
+        "重型"
+      ]
+    },
+    {
+      "category": "hero_ball",
+      "combat_text": "每次撞墙都会织出激光墙，持续封锁场地。",
+      "cost": 20.0,
+      "design_intent": "核心主将：阵地封锁流。",
+      "id": "hero_magician",
+      "name": "魔术师",
+      "name_en": "Magician",
+      "tags": [
+        "主将",
+        "激光"
+      ]
+    },
+    {
+      "category": "hero_ball",
+      "combat_text": "持续射出短促而 brutal 的霰弹，让全场更加混乱。",
+      "cost": 20.0,
+      "design_intent": "核心主将：混乱输出流。",
+      "id": "hero_tower",
+      "name": "高塔",
+      "name_en": "Tower",
+      "tags": [
+        "主将",
+        "霰弹"
+      ]
+    },
+    {
+      "category": "hero_ball",
+      "combat_text": "用地狱锁链束缚猎物，并持续吸取生命。",
+      "cost": 20.0,
+      "design_intent": "核心主将：单体压制流。",
+      "id": "hero_devil",
+      "name": "恶魔",
+      "name_en": "Devil",
+      "tags": [
+        "主将",
+        "吸血"
+      ]
+    },
+    {
+      "category": "hero_ball",
+      "combat_text": "骤停后挥出巨镰，制造吃速度加成的重创与流血。",
+      "cost": 20.0,
+      "design_intent": "核心主将：瞬间爆发流。",
+      "id": "hero_death",
+      "name": "死神",
+      "name_en": "Death",
+      "tags": [
+        "主将",
+        "斩杀"
+      ]
+    },
+    {
+      "category": "hero_ball",
+      "combat_text": "蓄力后发起凶狠冲锋，一次冲撞就可能决定胜负。",
+      "cost": 20.0,
+      "design_intent": "核心主将：直线突进流。",
+      "id": "hero_chariot",
+      "name": "战车",
+      "name_en": "Chariot",
+      "tags": [
+        "主将",
+        "冲锋"
+      ]
+    },
+    {
+      "category": "hero_ball",
+      "combat_text": "每次碰撞后都在场地中缝出拖拽丝线。",
+      "cost": 20.0,
+      "design_intent": "核心主将：场地干扰流。",
+      "id": "hero_hanged_man",
+      "name": "倒吊人",
+      "name_en": "Hanged Man",
+      "tags": [
+        "主将",
+        "束缚"
+      ]
+    },
+    {
+      "category": "hero_ball",
+      "combat_text": "拖出漫长月影尾迹，触碰者会被缠住。",
+      "cost": 20.0,
+      "design_intent": "核心主将：控制尾迹流。",
+      "id": "hero_moon",
+      "name": "月亮",
+      "name_en": "Moon",
+      "tags": [
+        "主将",
+        "残影"
+      ]
+    },
+    {
+      "category": "hero_ball",
+      "combat_text": "用灼热光环持续烧灼附近的一切。",
+      "cost": 20.0,
+      "design_intent": "核心主将：持续伤害流。",
+      "id": "hero_sun",
+      "name": "太阳",
+      "name_en": "Sun",
+      "tags": [
+        "主将",
+        "光环"
+      ]
     }
   ]
 }

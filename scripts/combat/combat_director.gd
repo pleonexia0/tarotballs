@@ -50,16 +50,19 @@ const HARD_MOD_POOL := [
 
 func build_self_test_match(run_state: RunState) -> Dictionary:
 	var mirror_board := BoardState.from_dict(run_state.player_board.to_dict())
-	return build_match_plan(run_state, mirror_board, run_state.player_hero_id, {"source": "self_test"})
+	var hero_id := ""
+	if not run_state.roster.is_empty():
+		hero_id = str(run_state.roster[0].get("hero_id", ""))
+	return build_match_plan(run_state, mirror_board, hero_id, {"source": "self_test"})
 
 func build_random_enemy_match(run_state: RunState, opponent_hero_id: String) -> Dictionary:
-	var opponent_board := _build_random_enemy_board(run_state.round_index)
+	var opponent_board := build_random_enemy_board(run_state.round_index)
 	var opponent_meta := {
 		"source": "random_enemy",
 		"round_index": run_state.round_index,
-		"enemy_power": _get_enemy_power_label(run_state.round_index),
-		"hp_scale": _get_enemy_hp_scale(run_state.round_index),
-		"damage_scale": _get_enemy_damage_scale(run_state.round_index),
+		"enemy_power": get_enemy_power_label(run_state.round_index),
+		"hp_scale": get_enemy_hp_scale(run_state.round_index),
+		"damage_scale": get_enemy_damage_scale(run_state.round_index),
 	}
 	return build_match_plan(run_state, opponent_board, opponent_hero_id, opponent_meta)
 
@@ -72,11 +75,15 @@ func build_match_plan(
 	var player_half := build_half_plan(run_state.player_board, 0, false)
 	var opponent_half := build_half_plan(opponent_board, 1, true)
 	var arena_size := _compute_arena_size(run_state.player_board, opponent_board)
+	var player_hero_id := ""
+	if not run_state.roster.is_empty():
+		player_hero_id = str(run_state.roster[0].get("hero_id", ""))
+		
 	return {
 		"arena_size": arena_size,
 		"player_half": player_half,
 		"opponent_half": opponent_half,
-		"player_hero_id": run_state.player_hero_id,
+		"player_hero_id": player_hero_id,
 		"opponent_hero_id": opponent_hero_id,
 		"player_spawn": Vector2(-arena_size.x * 0.25, 0.0),
 		"opponent_spawn": Vector2(arena_size.x * 0.25, 0.0),
@@ -131,7 +138,7 @@ func _entry_anchor_world(board: BoardState, entry: Dictionary, mirror_x: bool) -
 	var cell := BoardState._read_cell(origin)
 	return _cell_to_world(board, cell, mirror_x)
 
-func _build_random_enemy_board(round_index: int) -> BoardState:
+func build_random_enemy_board(round_index: int) -> BoardState:
 	var board := BoardState.new()
 	var fixture_pool: Array[String] = []
 	var mod_pool: Array[String] = []
@@ -207,7 +214,7 @@ func _build_random_enemy_board(round_index: int) -> BoardState:
 			
 	return board
 
-func _get_enemy_hp_scale(round_index: int) -> float:
+func get_enemy_hp_scale(round_index: int) -> float:
 	if round_index <= 1:
 		return 0.76
 	if round_index == 2:
@@ -216,7 +223,7 @@ func _get_enemy_hp_scale(round_index: int) -> float:
 		return 0.92
 	return 1.0
 
-func _get_enemy_damage_scale(round_index: int) -> float:
+func get_enemy_damage_scale(round_index: int) -> float:
 	if round_index <= 1:
 		return 0.72
 	if round_index == 2:
@@ -225,7 +232,7 @@ func _get_enemy_damage_scale(round_index: int) -> float:
 		return 0.92
 	return 1.0
 
-func _get_enemy_power_label(round_index: int) -> String:
+func get_enemy_power_label(round_index: int) -> String:
 	if round_index <= 1:
 		return "弱"
 	if round_index <= 3:

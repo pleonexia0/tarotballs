@@ -6,8 +6,10 @@ const STARTING_HEARTS := 5
 const BASE_ROUND_GOLD := 10
 const SHOP_ENTRY_COUNT := 5
 const REROLL_COST := 1
+const MAX_ROSTER_SIZE := 3
+const MAX_EQUIPMENT_SLOTS := 3
 
-var player_hero_id: String = ""
+var roster: Array[Dictionary] = [] # Array of { "hero_id": String, "equipped_items": Array[Dictionary], "inventory_id": String }
 var trophies: int = 0
 var hearts: int = STARTING_HEARTS
 var gold: int = 0
@@ -15,14 +17,13 @@ var round_index: int = 0
 var bonus_round_gold: int = 0
 var player_board: BoardState = BoardState.new()
 var backpack_items: Array[Dictionary] = []
-var equipped_hero_items: Array[Dictionary] = []
 var shop_entries: Array[Dictionary] = []
 var locked_shop_entry_ids: Array[String] = []
 var pending_fusions: Array[Dictionary] = []
 var next_inventory_id: int = 1
 
-func begin_new_run(hero_id: String = "") -> void:
-	player_hero_id = hero_id
+func begin_new_run() -> void:
+	roster.clear()
 	trophies = 0
 	hearts = STARTING_HEARTS
 	gold = 0
@@ -30,7 +31,6 @@ func begin_new_run(hero_id: String = "") -> void:
 	bonus_round_gold = 0
 	player_board = BoardState.new()
 	backpack_items.clear()
-	equipped_hero_items.clear()
 	shop_entries.clear()
 	locked_shop_entry_ids.clear()
 	pending_fusions.clear()
@@ -91,19 +91,71 @@ func remove_backpack_item(inventory_id: String) -> Dictionary:
 		return removed
 	return {}
 
-func equip_backpack_item(inventory_id: String) -> Dictionary:
+func add_hero_to_roster(hero_id: String) -> bool:
+	if roster.size() >= MAX_ROSTER_SIZE:
+		return false
+	roster.append({
+		"hero_id": hero_id,
+		"equipped_items": [],
+		"inventory_id": _make_inventory_id()
+	})
+	return true
+
+func move_hero_in_roster(from_index: int, to_index: int) -> void:
+	if from_index < 0 or from_index >= roster.size():
+		return
+	if to_index < 0 or to_index >= roster.size():
+		return
+	if from_index == to_index:
+		return
+		
+	var hero = roster[from_index]
+	roster.remove_at(from_index)
+	roster.insert(to_index, hero)
+
+func remove_hero_from_roster(index: int) -> Dictionary:
+	if index < 0 or index >= roster.size():
+		return {}
+	var removed = roster[index]
+	roster.remove_at(index)
+	return removed
+
+func swap_roster_positions(idx_a: int, idx_b: int) -> void:
+	if idx_a < 0 or idx_a >= roster.size() or idx_b < 0 or idx_b >= roster.size():
+		return
+	var temp = roster[idx_a]
+	roster[idx_a] = roster[idx_b]
+	roster[idx_b] = temp
+
+func equip_backpack_item(inventory_id: String, roster_index: int) -> Dictionary:
+	if roster_index < 0 or roster_index >= roster.size():
+		return {}
+	
+	var hero_entry: Dictionary = roster[roster_index]
+	var equipped_list: Array = hero_entry.get("equipped_items", [])
+	
+	if equipped_list.size() >= MAX_EQUIPMENT_SLOTS:
+		return {} # UI should handle the visual feedback/rejection
+		
 	var entry := remove_backpack_item(inventory_id)
 	if entry.is_empty():
 		return {}
-	equipped_hero_items.append(entry)
+		
+	equipped_list.append(entry)
 	return entry
 
-func unequip_hero_item(inventory_id: String) -> Dictionary:
-	for index in range(equipped_hero_items.size()):
-		if str(equipped_hero_items[index].get("inventory_id", "")) != inventory_id:
+func unequip_hero_item(inventory_id: String, roster_index: int) -> Dictionary:
+	if roster_index < 0 or roster_index >= roster.size():
+		return {}
+		
+	var hero_entry: Dictionary = roster[roster_index]
+	var equipped_list: Array = hero_entry.get("equipped_items", [])
+	
+	for index in range(equipped_list.size()):
+		if str(equipped_list[index].get("inventory_id", "")) != inventory_id:
 			continue
-		var removed: Dictionary = equipped_hero_items[index]
-		equipped_hero_items.remove_at(index)
+		var removed: Dictionary = equipped_list[index]
+		equipped_list.remove_at(index)
 		backpack_items.append(removed)
 		return removed
 	return {}
@@ -157,14 +209,14 @@ func to_dict() -> Dictionary:
 	var backpack_copy: Array[Dictionary] = []
 	for entry in backpack_items:
 		backpack_copy.append(entry.duplicate(true))
-	var equipped_copy: Array[Dictionary] = []
-	for entry in equipped_hero_items:
-		equipped_copy.append(entry.duplicate(true))
+	var roster_copy: Array[Dictionary] = []
+	for hero in roster:
+		roster_copy.append(hero.duplicate(true))
 	var fusions_copy: Array[Dictionary] = []
 	for fusion in pending_fusions:
 		fusions_copy.append(fusion.duplicate(true))
 	return {
-		"player_hero_id": player_hero_id,
+		"roster": roster_copy,
 		"trophies": trophies,
 		"hearts": hearts,
 		"gold": gold,
@@ -172,7 +224,6 @@ func to_dict() -> Dictionary:
 		"bonus_round_gold": bonus_round_gold,
 		"player_board": player_board.to_dict(),
 		"backpack_items": backpack_copy,
-		"equipped_hero_items": equipped_copy,
 		"shop_entries": entries_copy,
 		"locked_shop_entry_ids": locked_shop_entry_ids.duplicate(),
 		"pending_fusions": fusions_copy,
@@ -181,7 +232,11 @@ func to_dict() -> Dictionary:
 
 static func from_dict(data: Dictionary) -> RunState:
 	var state := RunState.new()
-	state.player_hero_id = str(data.get("player_hero_id", ""))
+	var raw_roster = data.get("roster", [])
+	if typeof(raw_roster) == TYPE_ARRAY:
+		for entry in raw_roster:
+			if typeof(entry) == TYPE_DICTIONARY:
+				state.roster.append(entry.duplicate(true))
 	state.trophies = int(data.get("trophies", 0))
 	state.hearts = int(data.get("hearts", STARTING_HEARTS))
 	state.gold = int(data.get("gold", 0))
@@ -196,11 +251,6 @@ static func from_dict(data: Dictionary) -> RunState:
 		for entry in raw_backpack:
 			if typeof(entry) == TYPE_DICTIONARY:
 				state.backpack_items.append(entry.duplicate(true))
-	var raw_equipped = data.get("equipped_hero_items", [])
-	if typeof(raw_equipped) == TYPE_ARRAY:
-		for entry in raw_equipped:
-			if typeof(entry) == TYPE_DICTIONARY:
-				state.equipped_hero_items.append(entry.duplicate(true))
 	var raw_entries = data.get("shop_entries", [])
 	if typeof(raw_entries) == TYPE_ARRAY:
 		for entry in raw_entries:

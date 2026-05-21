@@ -32,8 +32,11 @@ func _physics_process(delta: float) -> void:
 			continue
 		if global_position.distance_to(projectile.global_position) > radius:
 			continue
-		var projectile_source: Ball = projectile.get("source_ball") as Ball
-		if projectile_source == null or projectile_source == source_ball:
+		var raw_source = projectile.get("source_ball")
+		if not is_instance_valid(raw_source):
+			continue
+		var projectile_source: Ball = raw_source as Ball
+		if projectile_source == source_ball:
 			continue
 		if not source_ball.is_hostile_to_ball(projectile_source):
 			continue

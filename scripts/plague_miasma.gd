@@ -21,7 +21,12 @@ func _physics_process(delta: float) -> void:
 				if not (other_node is Ball):
 					continue
 				var other: Ball = other_node
-				if other.is_dead or not source_ball.is_hostile_to_ball(other):
+				if other.is_dead:
+					continue
+				if is_instance_valid(source_ball):
+					if not source_ball.is_hostile_to_ball(other):
+						continue
+				elif other == source_ball: # Fallback for freed source
 					continue
 				if global_position.distance_to(other.global_position) > radius + other.ball_radius:
 					continue

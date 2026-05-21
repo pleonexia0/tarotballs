@@ -5,6 +5,7 @@ const DEFAULT_WIDTH := 8
 const DEFAULT_HEIGHT := 16
 const DEFAULT_ACTIVE_WIDTH := 8
 const DEFAULT_ACTIVE_HEIGHT := 16
+const MAX_FIXTURES := 5
 
 var width: int
 var height: int
@@ -37,6 +38,19 @@ func can_place_item(item_id: String, origin: Vector2i, rotation_steps: int = 0, 
 	var item_def := ItemCatalog.get_item(item_id)
 	if item_def.is_empty():
 		return false
+	
+	# Check fixture limit
+	if str(item_def.get("category", "")) == "arena_fixture":
+		var fixture_count := 0
+		for index in range(placed_items.size()):
+			if index == ignore_index:
+				continue
+			var existing_def := ItemCatalog.get_item(str(placed_items[index].get("item_id", "")))
+			if str(existing_def.get("category", "")) == "arena_fixture":
+				fixture_count += 1
+		if fixture_count >= MAX_FIXTURES:
+			return false
+			
 	for cell in _resolve_item_cells(item_def, origin, rotation_steps):
 		if not is_cell_unlocked(cell):
 			return false

@@ -140,6 +140,8 @@ var beetle_bulwark_radius: float = 230.0
 var _beetle_bulwark_hit_timer: float = 0.0
 var _beetle_bulwark_cooldown: float = 0.0
 var lionheart_rivet_base_damage: float = 1.8
+var lionheart_rivet_cooldown: float = 0.5
+var _lionheart_rivet_cooldown_timer: float = 0.0
 var _lionheart_rivet_rays: Array[Dictionary] = []
 var cedar_sachet_radius: float = 98.0
 var _cedar_sachet_cooldown: float = 0.0
@@ -188,9 +190,9 @@ var gutted_speed_bleed_per_second: float = 0.0
 var _burn_stacks: int = 0
 var _burn_timer: float = 0.0
 var _burn_tick_timer: float = 0.0
-const BURN_TICK_INTERVAL: float = 0.5
-const BURN_DAMAGE_PER_TICK: float = 0.6
-const BURN_MAX_STACKS: int = 3
+var burn_tick_interval: float = 0.5
+var burn_damage_per_tick: float = 0.6
+var burn_max_stacks: int = 3
 
 # Wolftrap Jaw properties
 var _wolftrap_jaw_targets_hit: Dictionary = {} # ball_instance_id -> bool
@@ -200,24 +202,25 @@ var _sunstone_clasp_cooldown: float = 0.0
 
 # Polished Lens properties
 var _polished_lens_timer: float = 0.0
-const POLISHED_LENS_WINDOW: float = 0.6
+var polished_lens_window: float = 0.6
 
 # Pocket Bellows properties
+var pocket_bellows_max_stacks: int = 3
+var pocket_bellows_damage_per_stack: float = 2.0
 var _pocket_bellows_stacks: int = 0
-const POCKET_BELLOWS_MAX_STACKS: int = 3
 
 # Biscuit Charm properties
 var _biscuit_charm_wall_hits: int = 0
 
 # Raven Quill properties
-const RAVEN_QUILL_THRESHOLD: float = 0.35 # 35% HP
-const RAVEN_QUILL_BONUS: float = 6.0
+var raven_quill_threshold: float = 0.35 # 35% HP
+var raven_quill_bonus: float = 6.0
 
 # Pocket Orbit properties
 var _pocket_orbit_count: int = 0
 var _pocket_orbit_timer: float = 0.0
-const POCKET_ORBIT_TIMEOUT: float = 2.5
-const POCKET_ORBIT_MAX_SPEED_BONUS: float = 1.6
+var pocket_orbit_timeout: float = 2.5
+var pocket_orbit_max_speed_bonus: float = 1.6
 
 # Laser properties
 var is_laser_type: bool = false
@@ -449,6 +452,13 @@ var _parry_flash_pos: Vector2 = Vector2.ZERO
 @onready var name_label: Label = $NameLabel
 
 func _ready() -> void:
+	var ball_mat := PhysicsMaterial.new()
+	ball_mat.bounce = 1.0
+	ball_mat.friction = 0.0
+	ball_mat.rough = false
+	ball_mat.absorbent = false
+	physics_material_override = ball_mat
+	
 	current_hp = max_hp
 	lock_rotation = true # 锁定球体自身旋转，防止物理碰撞导致球体乱转
 	if not is_in_group("balls"):
@@ -534,16 +544,27 @@ func _on_ball_body_entered(body: Node) -> void:
 		return
 	_emit_collision_event(body)
 
-func _emit_collision_event(body: Node) -> void:
+func _emit_collision_event(body: Node, manual_contact_pos: Vector2 = Vector2.ZERO) -> void:
 	var collision_type := _get_collision_event_type(body)
 	if collision_type == "":
 		return
 	var event_key := _make_collision_event_key(body, collision_type)
+	
+	# Faster cooldown for environment to allow "sliding" triggers
+	var cooldown := 0.2
+	if collision_type == "ball_wall" or collision_type == "ball_fixture":
+		cooldown = 0.05
+		
 	if event_key != "" and _collision_event_cooldowns.has(event_key):
 		return
 	if event_key != "":
-		_collision_event_cooldowns[event_key] = 0.2
+		_collision_event_cooldowns[event_key] = cooldown
+		
 	var target_ball: Ball = body as Ball
+	var actual_contact_pos := manual_contact_pos
+	if actual_contact_pos == Vector2.ZERO:
+		actual_contact_pos = body.global_position if body is Node2D else global_position
+		
 	var payload := {
 		"source": self,
 		"target": body,
@@ -551,7 +572,7 @@ func _emit_collision_event(body: Node) -> void:
 		"event_id": "%d:%d:%s:%d" % [Engine.get_physics_frames(), get_instance_id(), collision_type, body.get_instance_id()],
 		"is_hostile": target_ball != null and is_hostile_to_ball(target_ball),
 		"source_position": global_position,
-		"target_position": body.global_position if body is Node2D else global_position,
+		"target_position": actual_contact_pos,
 		"source_velocity": linear_velocity,
 		"target_velocity": target_ball.linear_velocity if target_ball != null else Vector2.ZERO,
 		"relative_speed": (linear_velocity - (target_ball.linear_velocity if target_ball != null else Vector2.ZERO)).length(),
@@ -563,9 +584,9 @@ func _emit_collision_event(body: Node) -> void:
 func _get_collision_event_type(body: Node) -> String:
 	if body is Ball:
 		return "ball_ball"
-	if body is StaticBody2D and body.has_meta("item_id"):
-		return "ball_fixture"
-	if body is StaticBody2D and (body.collision_layer & 4):
+	if body is StaticBody2D:
+		if body.has_meta("item_id"):
+			return "ball_fixture"
 		return "ball_wall"
 	return ""
 
@@ -576,26 +597,32 @@ func _make_collision_event_key(body: Node, collision_type: String) -> String:
 
 func _on_builtin_collision_event(payload: Dictionary) -> void:
 	var collision_type := str(payload.get("collision_type", ""))
-	var target_node := payload.get("target") as Node
+	var raw_target = payload.get("target")
+	if not is_instance_valid(raw_target):
+		return
+	var target_node: Node = raw_target as Node
 	var target_ball: Ball = target_node as Ball
+	
+	var is_env_collision := (collision_type == "ball_wall" or collision_type == "ball_fixture")
+	var contact_pos: Vector2 = payload.get("target_position", global_position)
+	
 	if collision_type == "ball_fixture" and target_node is StaticBody2D:
 		_handle_arena_fixture_collision(target_node)
-	if is_laser_type and collision_type == "ball_wall" and target_node is StaticBody2D:
-		var contact_pos: Vector2 = _get_surface_anchor_point(target_node)
-		if laser_points.size() == 0 or laser_points[-1].distance_to(contact_pos) > 40.0:
+	if is_laser_type and is_env_collision and target_node is StaticBody2D:
+		if laser_points.size() == 0 or laser_points[-1].distance_to(contact_pos) > 35.0:
 			laser_points.append(contact_pos)
 			queue_redraw()
-	if is_stinger_type and collision_type == "ball_wall":
+	if is_stinger_type and is_env_collision:
 		_spawn_sting()
 	
-	# Wall collision modifiers
-	if collision_type == "ball_wall":
+	# Environment collision modifiers
+	if is_env_collision:
 		if runtime_contact_mods.has("polished_lens"):
-			_polished_lens_timer = POLISHED_LENS_WINDOW
+			_polished_lens_timer = polished_lens_window
 			_spawn_contact_effect_pulse(Color(1.0, 1.0, 1.0, 0.4), ball_radius * 1.2, 0.15)
 			
 		if runtime_contact_mods.has("pocket_bellows"):
-			_pocket_bellows_stacks = mini(_pocket_bellows_stacks + 1, POCKET_BELLOWS_MAX_STACKS)
+			_pocket_bellows_stacks = mini(_pocket_bellows_stacks + 1, pocket_bellows_max_stacks)
 			queue_redraw()
 			
 		if runtime_contact_mods.has("biscuit_charm"):
@@ -633,11 +660,11 @@ func _on_builtin_collision_event(payload: Dictionary) -> void:
 				is_dashing = false
 	if is_vampire_type and grab_cooldown <= 0.0 and grabbed_victim == null and collision_type == "ball_ball" and target_ball != null and is_hostile_to_ball(target_ball):
 		_start_grab(target_ball)
-	if is_hanged_man_type and _hanged_thread_spawn_cooldown <= 0.0 and collision_type == "ball_wall" and target_node is StaticBody2D:
-		_spawn_hanged_thread(_get_surface_anchor_point(target_node))
-	if has_thorns_armor and collision_type == "ball_wall":
+	if is_hanged_man_type and _hanged_thread_spawn_cooldown <= 0.0 and is_env_collision:
+		_spawn_hanged_thread(contact_pos)
+	if has_thorns_armor and is_env_collision:
 		_trigger_thorns_burst()
-	if has_phase_shift and collision_type == "ball_wall":
+	if has_phase_shift and is_env_collision:
 		_phase_shift_timer = 0.5
 		queue_redraw()
 	_handle_runtime_contact_mods(payload)
@@ -652,8 +679,10 @@ func _broadcast_global_collision_event(payload: Dictionary) -> void:
 func _handle_global_collision_event(payload: Dictionary) -> void:
 	if is_dead or silence_timer > 0.0:
 		return
-	var source_ball: Ball = payload.get("source") as Ball
-	var target_ball: Ball = payload.get("target") as Ball
+	var raw_source = payload.get("source")
+	var raw_target = payload.get("target")
+	var source_ball: Ball = (raw_source as Ball) if is_instance_valid(raw_source) else null
+	var target_ball: Ball = (raw_target as Ball) if is_instance_valid(raw_target) else null
 	var is_hostile := bool(payload.get("is_hostile", false))
 	var collision_type := str(payload.get("collision_type", ""))
 	if runtime_contact_mods.has("blue_salt_shell") and target_ball == self and source_ball != null and is_hostile:
@@ -756,7 +785,7 @@ func _handle_arena_fixture_collision(body: StaticBody2D) -> void:
 		"pocket_orbit_gate":
 			if is_friendly:
 				_pocket_orbit_count = mini(_pocket_orbit_count + 1, 5)
-				_pocket_orbit_timer = POCKET_ORBIT_TIMEOUT
+				_pocket_orbit_timer = pocket_orbit_timeout
 				
 				# Orbit correction
 				var center := _get_arena_center()
@@ -778,14 +807,22 @@ func _handle_arena_fixture_collision(body: StaticBody2D) -> void:
 				_spawn_contact_effect_pulse(Color(0.6, 0.8, 1.0, 0.6), ball_radius * 1.5, 0.2)
 				_flash_hit()
 		"marble_firework_box":
-			_trigger_marble_firework_box()
+			var owner_ball: Ball = null
+			if fixture_team >= 0:
+				for b in get_tree().get_nodes_in_group("balls"):
+					if b is Ball and b.team_id == fixture_team and not b.is_dead:
+						owner_ball = b
+						break
+			_trigger_marble_firework_box(owner_ball)
 
 func set_runtime_contact_mods(mod_ids: Array[String]) -> void:
 	runtime_contact_mods = mod_ids.duplicate()
 	if runtime_contact_mods.has("leaden_heart"):
-		ball_radius *= 1.18
-		mass *= 1.25
-		max_speed *= 0.92
+		var item_def := ItemCatalog.get_item("leaden_heart")
+		var stats: Dictionary = item_def.get("stats", {})
+		ball_radius *= float(stats.get("radius_scale", 1.18))
+		mass *= float(stats.get("mass_scale", 1.25))
+		max_speed *= float(stats.get("speed_scale", 0.92))
 		min_speed = minf(min_speed, max_speed)
 		_update_visuals()
 	if runtime_contact_mods.has("spring_horseshoe"):
@@ -852,36 +889,123 @@ func set_runtime_contact_mods(mod_ids: Array[String]) -> void:
 		_biscuit_charm_wall_hits = 0
 	if runtime_contact_mods.has("sunstone_clasp"):
 		_sunstone_clasp_cooldown = 0.0
+	
+	_sync_item_stats()
+
+func _sync_item_stats() -> void:
+	for mod_id in runtime_contact_mods:
+		var item_def := ItemCatalog.get_item(mod_id)
+		if item_def.is_empty() or not item_def.has("stats"):
+			continue
+			
+		var stats: Dictionary = item_def["stats"]
+		match mod_id:
+			"spring_horseshoe":
+				spring_horseshoe_bonus_damage = float(stats.get("bonus_damage", spring_horseshoe_bonus_damage))
+			"leaden_heart":
+				leaden_heart_reflect_damage = float(stats.get("reflect_damage", leaden_heart_reflect_damage))
+				# Note: radius/mass/speed scales are applied once in set_runtime_contact_mods
+			"buzzing_gyro":
+				buzzing_gyro_vortex_radius = float(stats.get("vortex_radius", buzzing_gyro_vortex_radius))
+			"red_sap_ring":
+				red_sap_ring_damage = float(stats.get("damage", red_sap_ring_damage))
+			"blue_salt_shell":
+				blue_salt_shell_silence_duration = float(stats.get("silence_duration", blue_salt_shell_silence_duration))
+			"polished_lens":
+				polished_lens_window = float(stats.get("window_duration", polished_lens_window))
+			"iron_chestnut":
+				iron_chestnut_spike_count = int(stats.get("spike_count", iron_chestnut_spike_count))
+				iron_chestnut_spike_damage = float(stats.get("spike_damage", iron_chestnut_spike_damage))
+			"pocket_bellows":
+				pocket_bellows_max_stacks = int(stats.get("max_stacks", pocket_bellows_max_stacks))
+				pocket_bellows_damage_per_stack = float(stats.get("damage_per_stack", pocket_bellows_damage_per_stack))
+			"magnet_button":
+				magnet_button_damage = float(stats.get("damage", magnet_button_damage))
+			"crescent_cutter":
+				crescent_cutter_damage = float(stats.get("damage", crescent_cutter_damage))
+				crescent_cutter_radius = float(stats.get("radius", crescent_cutter_radius))
+			"beetle_bulwark":
+				beetle_bulwark_trigger_hits = int(stats.get("trigger_hits", beetle_bulwark_trigger_hits))
+				beetle_bulwark_radius = float(stats.get("radius", beetle_bulwark_radius))
+			"vine_hook":
+				vine_hook_pin_duration = float(stats.get("pin_duration", vine_hook_pin_duration))
+			"mercury_caster":
+				mercury_caster_silence_duration = float(stats.get("silence_duration", mercury_caster_silence_duration))
+				mercury_caster_zone_radius = float(stats.get("zone_radius", mercury_caster_zone_radius))
+			"spark_patch":
+				spark_patch_trigger_charge = int(stats.get("trigger_charge", spark_patch_trigger_charge))
+				spark_patch_bolt_damage = float(stats.get("bolt_damage", spark_patch_bolt_damage))
+			"raven_quill":
+				raven_quill_threshold = float(stats.get("threshold", raven_quill_threshold))
+				raven_quill_bonus = float(stats.get("bonus_damage", raven_quill_bonus))
+			"snail_pendulum":
+				snail_pendulum_charge_time = float(stats.get("charge_time", snail_pendulum_charge_time))
+				snail_pendulum_slam_radius = float(stats.get("slam_radius", snail_pendulum_slam_radius))
+				snail_pendulum_slam_damage = float(stats.get("slam_damage", snail_pendulum_slam_damage))
+			"lionheart_rivet":
+				lionheart_rivet_base_damage = float(stats.get("base_damage", lionheart_rivet_base_damage))
+				lionheart_rivet_cooldown = float(stats.get("cooldown", lionheart_rivet_cooldown))
+			"glass_comet_tail":
+				# speed_multiplier is checked dynamically in get_contact_damage
+				pass
+			"bee_needle_box":
+				bee_needle_box_trigger_hits = int(stats.get("trigger_hits", bee_needle_box_trigger_hits))
+				bee_needle_box_needle_count = int(stats.get("needle_count", bee_needle_box_needle_count))
+				bee_needle_box_damage = float(stats.get("damage", bee_needle_box_damage))
+				bee_needle_box_poison_damage = float(stats.get("poison_damage", bee_needle_box_poison_damage))
+				bee_needle_box_poison_duration = float(stats.get("poison_duration", bee_needle_box_poison_duration))
+			"echo_shell":
+				echo_shell_max_afterimages = int(stats.get("max_afterimages", echo_shell_max_afterimages))
+				echo_shell_missile_damage = float(stats.get("missile_damage", echo_shell_missile_damage))
+			"cedar_sachet":
+				cedar_sachet_radius = float(stats.get("radius", cedar_sachet_radius))
+			"bone_sparkplug":
+				bone_sparkplug_damage = float(stats.get("damage", bone_sparkplug_damage))
+			"magnet_storm_crown":
+				magnet_storm_crown_interval = float(stats.get("interval", magnet_storm_crown_interval))
+				magnet_storm_crown_active_duration = float(stats.get("active_duration", magnet_storm_crown_active_duration))
+				magnet_storm_crown_field_radius = float(stats.get("field_radius", magnet_storm_crown_field_radius))
+				magnet_storm_crown_chain_radius = float(stats.get("chain_radius", magnet_storm_crown_chain_radius))
+				magnet_storm_crown_primary_damage = float(stats.get("primary_damage", magnet_storm_crown_primary_damage))
+				magnet_storm_crown_split_damage = float(stats.get("split_damage", magnet_storm_crown_split_damage))
+			"hollow_pearl":
+				hollow_pearl_radius = float(stats.get("radius", hollow_pearl_radius))
+			"star_map_core":
+				star_map_core_trigger_count = int(stats.get("trigger_count", star_map_core_trigger_count))
+				star_map_core_meteor_damage = float(stats.get("meteor_damage", star_map_core_meteor_damage))
 
 func _handle_runtime_contact_mods(payload: Dictionary) -> void:
 	if silence_timer > 0.0:
 		return
 	var collision_type := str(payload.get("collision_type", ""))
-	var target_ball: Ball = payload.get("target") as Ball
+	var raw_target = payload.get("target")
+	var target_ball: Ball = (raw_target as Ball) if is_instance_valid(raw_target) else null
 	var is_hostile := bool(payload.get("is_hostile", false))
 	var source_position := Vector2(payload.get("source_position", global_position))
+	var is_env_collision := (collision_type == "ball_wall" or collision_type == "ball_fixture")
+	
 	if runtime_contact_mods.has("magnet_storm_crown") and _magnet_storm_crown_charged and collision_type == "ball_ball" and target_ball != null and is_hostile:
 		_trigger_magnet_storm_crown_strike(target_ball)
 	if runtime_contact_mods.has("snail_pendulum"):
-		if snail_pendulum_ready and collision_type == "ball_wall":
+		if snail_pendulum_ready and is_env_collision:
 			_trigger_snail_pendulum_slam()
 		elif not snail_pendulum_ready:
 			snail_pendulum_idle_time = 0.0
 	if runtime_contact_mods.has("buzzing_gyro") and collision_type.begins_with("ball_") and _buzzing_gyro_cooldown <= 0.0:
 		_spawn_dark_vortex_field()
 		_buzzing_gyro_cooldown = 0.16
-	if runtime_contact_mods.has("red_sap_ring") and collision_type == "ball_wall" and _red_sap_ring_cooldown <= 0.0:
+	if runtime_contact_mods.has("red_sap_ring") and is_env_collision and _red_sap_ring_cooldown <= 0.0:
 		_store_red_sap_bloodmark(source_position - linear_velocity.normalized() * (ball_radius * 0.68))
 		_red_sap_ring_cooldown = 0.18
-	if runtime_contact_mods.has("spring_horseshoe") and collision_type == "ball_wall":
+	if runtime_contact_mods.has("spring_horseshoe") and is_env_collision:
 		spring_horseshoe_armed = true
 		_spawn_contact_effect_pulse(Color(0.95, 0.74, 0.26, 0.85), ball_radius * 1.25)
-	if runtime_contact_mods.has("echo_shell") and collision_type == "ball_wall":
+	if runtime_contact_mods.has("echo_shell") and is_env_collision:
 		_store_echo_shell_afterimage()
-	if runtime_contact_mods.has("mercury_caster") and collision_type == "ball_wall" and _mercury_caster_cooldown <= 0.0:
+	if runtime_contact_mods.has("mercury_caster") and is_env_collision and _mercury_caster_cooldown <= 0.0:
 		_spawn_mercury_remnant()
 		_mercury_caster_cooldown = 0.8
-	if runtime_contact_mods.has("hollow_pearl") and collision_type == "ball_wall" and _hollow_pearl_cooldown <= 0.0:
+	if runtime_contact_mods.has("hollow_pearl") and is_env_collision and _hollow_pearl_cooldown <= 0.0:
 		_spawn_hollow_pearl_field()
 		_hollow_pearl_cooldown = 1.2
 	if runtime_contact_mods.has("cedar_sachet") and collision_type.begins_with("ball_") and _cedar_sachet_cooldown <= 0.0:
@@ -938,7 +1062,7 @@ func _handle_runtime_contact_mods(payload: Dictionary) -> void:
 			_spawn_contact_effect_pulse(Color(1.0, 1.0, 1.0, 0.7), ball_radius * 1.6, 0.2)
 
 		if runtime_contact_mods.has("pocket_bellows") and _pocket_bellows_stacks > 0:
-			target_ball.take_damage(2.0 * _pocket_bellows_stacks, self)
+			target_ball.take_damage(pocket_bellows_damage_per_stack * _pocket_bellows_stacks, self)
 			_pocket_bellows_stacks = 0
 			_spawn_contact_effect_pulse(Color(1.0, 0.5, 0.2, 0.8), ball_radius * 1.4, 0.25)
 
@@ -962,8 +1086,8 @@ func _handle_runtime_contact_mods(payload: Dictionary) -> void:
 				_spawn_world_effect_pulse(global_position, Color(0.3, 0.2, 0.1, 0.8), 180.0, 0.5)
 
 		if runtime_contact_mods.has("raven_quill"):
-			if target_ball.current_hp / target_ball.max_hp <= RAVEN_QUILL_THRESHOLD:
-				target_ball.take_damage(RAVEN_QUILL_BONUS, self)
+			if target_ball.current_hp / target_ball.max_hp <= raven_quill_threshold:
+				target_ball.take_damage(raven_quill_bonus, self)
 				_spawn_contact_effect_pulse(Color(0.2, 0.1, 0.3, 0.9), ball_radius * 1.2, 0.2)
 	if runtime_contact_mods.has("bone_sparkplug") and collision_type == "ball_fixture" and _bone_sparkplug_cooldown <= 0.0:
 		_trigger_bone_sparkplug_pulse()
@@ -1198,25 +1322,28 @@ func _trigger_lionheart_rivet_ray(attacker: Ball = null) -> void:
 	_spawn_contact_effect_pulse(Color(0.92, 0.94, 1.0, 0.95), ball_radius * 1.5, 0.25)
 	queue_redraw()
 
-func _trigger_marble_firework_box() -> void:
+func _trigger_marble_firework_box(override_source: Ball = null) -> void:
 	var launch_origin := global_position
 	var start_direction := linear_velocity.normalized()
 	if start_direction.length_squared() <= 0.001:
 		start_direction = Vector2.RIGHT.rotated(randf() * TAU)
+	
+	var actual_source := override_source if override_source != null else self
+	
 	for i in range(5):
 		var angle := TAU * float(i) / 5.0 + randf_range(-0.18, 0.18)
-		_spawn_marble_firework_projectile(launch_origin, start_direction.rotated(angle))
+		_spawn_marble_firework_projectile(launch_origin, start_direction.rotated(angle), actual_source)
 	_spawn_contact_effect_pulse(Color(1.0, 0.58, 0.18, 0.94), ball_radius * 1.7)
 	_flash_hit()
 
-func _spawn_marble_firework_projectile(origin: Vector2, launch_direction: Vector2) -> void:
+func _spawn_marble_firework_projectile(origin: Vector2, launch_direction: Vector2, actual_source: Ball = null) -> void:
 	var resolved_direction := launch_direction
 	if resolved_direction.length_squared() <= 0.001:
 		resolved_direction = Vector2.RIGHT.rotated(randf() * TAU)
 	var marble := Area2D.new()
 	marble.set_script(load(MARBLE_FIREWORK_PROJECTILE_SCRIPT_PATH))
 	marble.global_position = origin + resolved_direction.normalized() * (ball_radius + 10.0)
-	marble.source_ball = self
+	marble.source_ball = actual_source if actual_source != null else self
 	marble.set_launch_direction(resolved_direction)
 	get_parent().add_child.call_deferred(marble)
 
@@ -1346,11 +1473,14 @@ func _spawn_iron_chestnut_spike(direction: Vector2) -> void:
 func _spawn_mercury_remnant() -> void:
 	var remnant := Node2D.new()
 	remnant.set_script(load(MERCURY_REMNANT_SCRIPT_PATH))
-	remnant.global_position = global_position
 	remnant.source_ball = self
 	remnant.radius = mercury_caster_zone_radius
 	remnant.silence_duration = mercury_caster_silence_duration
+	
+	# Add to arena and set position
 	get_parent().add_child.call_deferred(remnant)
+	remnant.set_deferred("global_position", global_position)
+	
 	_spawn_contact_effect_pulse(Color(0.78, 0.80, 0.86, 0.86), ball_radius * 1.45, 0.24)
 
 func _spawn_plague_miasma() -> void:
@@ -1504,6 +1634,9 @@ func _physics_process(delta: float) -> void:
 		queue_redraw()
 	if not _laser_prism_root_timers.is_empty():
 		_tick_laser_prism_root_timers(delta)
+	if _lionheart_rivet_cooldown_timer > 0.0:
+		_lionheart_rivet_cooldown_timer -= delta
+		
 	if not _lionheart_rivet_rays.is_empty():
 		var rivet_ray_index := 0
 		while rivet_ray_index < _lionheart_rivet_rays.size():
@@ -1707,13 +1840,7 @@ func _physics_process(delta: float) -> void:
 		_apply_death_state_movement(delta)
 	elif is_justice_type and _justice_counter_timer > 0.0:
 		_apply_justice_counter_movement(delta)
-	elif current_speed > 0.1:
-		var target_speed: float = clampf(current_speed, effective_min_speed, effective_max_speed)
-		if abs(current_speed - target_speed) > 1.0:
-			linear_velocity = linear_velocity.normalized() * target_speed
-	else:
-		# If somehow stopped, push in a random direction
-		apply_central_impulse(Vector2.RIGHT.rotated(randf() * TAU) * effective_min_speed)
+	# Speed enforcement moved to _integrate_forces
 	
 	if is_vampire_type:
 		grab_cooldown = max(0.0, grab_cooldown - delta)
@@ -1727,11 +1854,18 @@ func _physics_process(delta: float) -> void:
 				if grabbed_victim.is_justice_type:
 					drain = grabbed_victim.apply_justice_guard_damage(global_position, drain, self, 90.0, 0.55, 0.90, 0.0, false)
 				grabbed_victim.take_damage(drain, self)
+				if is_dead: # Self died from counter-damage or match reset
+					return
+				if not is_instance_valid(grabbed_victim) or grabbed_victim.is_dead:
+					grabbed_victim = null
+					return
 				current_hp = min(max_hp, current_hp + drain)
 				_update_hp_display()
 				
 				# Force victim to follow
-				var target_pos = global_position + (grabbed_victim.global_position - global_position).normalized() * (ball_radius * 2.1)
+				var to_victim := (grabbed_victim.global_position - global_position).normalized()
+				if to_victim.length_squared() <= 0.001: to_victim = Vector2.RIGHT
+				var target_pos = global_position + to_victim * (ball_radius * 2.1)
 				var clamped_target_pos := grabbed_victim._clamp_point_to_arena(target_pos, grabbed_victim.ball_radius)
 				grabbed_victim.global_position = grabbed_victim.global_position.lerp(clamped_target_pos, 0.3)
 				grabbed_victim.linear_velocity = linear_velocity
@@ -1823,20 +1957,88 @@ func _physics_process(delta: float) -> void:
 		if _shotgun_timer <= 0:
 			_fire_shotgun()
 			_shotgun_timer = shotgun_cooldown
+
+func _integrate_forces(state: PhysicsDirectBodyState2D) -> void:
+	if is_dead or forced_freeze_timer > 0.0:
+		return
+		
+	var current_velocity := state.linear_velocity
+	var current_speed := current_velocity.length()
+	
+	# 1. Boundary Clamping & Safety Recovery
+	# We use state.transform to move the body safely during physics integration
+	var current_pos := state.transform.origin
+	var clamped_pos := _clamp_point_to_arena(current_pos, ball_radius)
+	
+	if current_pos.distance_squared_to(clamped_pos) > 0.1:
+		state.transform.origin = clamped_pos
+		var push_back_dir := (clamped_pos - current_pos).normalized()
+		
+		# If moving INTO the boundary, reflect it
+		if current_velocity.dot(push_back_dir) < -0.05:
+			# Safety check: if reflect_dir is too close to opposite of current_velocity,
+			# it causes the "back and forth" bug.
+			var reflect_dir := push_back_dir
+			var reflection := current_velocity.bounce(reflect_dir)
 			
-	# Global Boundary Clamping
-	if not is_dead:
-		var current_pos := global_position
-		var clamped_pos := _clamp_point_to_arena(current_pos, ball_radius)
-		if current_pos.distance_squared_to(clamped_pos) > 0.1:
-			global_position = clamped_pos
-			# Also reflect the velocity to prevent "rolling" or "sticking" to the wall
-			var push_back_dir = (clamped_pos - current_pos).normalized()
-			if linear_velocity.dot(push_back_dir) < 0:
-				# This means we were moving into the wall. Reflect it back!
-				# We use a slightly reduced bounce (0.8) for this manual safety recovery 
-				# to prevent adding too much energy to the system.
-				linear_velocity = linear_velocity.bounce(push_back_dir) * 0.8
+			# Ensure we don't just reverse direction (avoiding 180 degree return)
+			# We force at least a 15-degree divergence if it's too close to a mirror bounce
+			if reflection.normalized().dot(-current_velocity.normalized()) > 0.96:
+				var jitter := Vector2.RIGHT.rotated(randf() * TAU) * 0.2
+				reflect_dir = (reflect_dir + jitter).normalized()
+				reflection = current_velocity.bounce(reflect_dir)
+
+			state.linear_velocity = reflection * 0.96
+			current_velocity = state.linear_velocity
+			current_speed = current_velocity.length()
+
+	# 2. Special Steering (Vampire Homing)
+	if is_vampire_type and not is_dead and root_timer <= 0.0 and grabbed_victim == null:
+		var target = _find_nearest_enemy()
+		if target:
+			var to_target = (target.global_position - state.transform.origin).normalized()
+			var current_dir = state.linear_velocity.normalized()
+			# Subtle homing: lerp velocity direction towards nearest enemy
+			# Weight is 0.022 to keep it weak but noticeable over time
+			var new_dir = current_dir.lerp(to_target, 0.022).normalized()
+			state.linear_velocity = new_dir * current_speed
+			current_velocity = state.linear_velocity
+
+	# 3. Speed Control
+	if is_chariot_type and root_timer <= 0.0 and (_dash_prepare_timer > 0 or is_dashing):
+		return
+	if root_timer > 0.0:
+		state.linear_velocity = Vector2.ZERO
+		return
+
+	var effective_max_speed: float = max_speed
+	var effective_min_speed: float = min_speed
+	if slow_timer > 0.0:
+		effective_max_speed = maxf(70.0, max_speed * slow_multiplier)
+		effective_min_speed = minf(min_speed * slow_multiplier, effective_max_speed)
+	
+	# Skip speed enforcement if we are in a special movement state (Death/Justice)
+	# as they set their own velocities in _physics_process which is still acceptable 
+	# but we should be careful. 
+	var in_special_move := (is_death_type and _death_state != DEATH_STATE_IDLE) or \
+						  (is_justice_type and _justice_counter_timer > 0.0)
+	
+	if not in_special_move:
+		if current_speed > 0.1:
+			var target_speed := clampf(current_speed, effective_min_speed, effective_max_speed)
+			if abs(current_speed - target_speed) > 1.0:
+				state.linear_velocity = current_velocity.normalized() * target_speed
+		elif current_speed < 0.1 and not is_dead:
+			# Kickstart stopped balls
+			state.linear_velocity = Vector2.RIGHT.rotated(randf() * TAU) * effective_min_speed
+			
+	# 3. Robust Collision Detection
+	# This captures collisions every frame, even if sliding, which body_entered might miss
+	for i in range(state.get_contact_count()):
+		var body = state.get_contact_collider_object(i)
+		if body:
+			var contact_pos := state.get_contact_collider_position(i)
+			_emit_collision_event(body, contact_pos)
 
 func _fire_shotgun() -> void:
 	var target = _find_nearest_enemy()
@@ -2837,10 +3039,11 @@ func _tick_hanged_thread_hit_timers(delta: float) -> void:
 func _check_hanged_thread_hits(delta: float) -> void:
 	if _hanged_thread_segments.is_empty():
 		return
+	var current_segments := _hanged_thread_segments.duplicate()
 	for other in _get_living_enemy_balls():
 		var touched_count: int = 0
 		var first_hit_result = null
-		for seg in _hanged_thread_segments:
+		for seg in current_segments:
 			var ball_attach: Vector2 = _get_hanged_thread_ball_attach_point(seg["a"])
 			var result: Array = _dist_to_segment_with_closest(other.global_position, seg["a"], ball_attach)
 			var dist: float = result[0]
@@ -2863,7 +3066,10 @@ func _check_hanged_thread_hits(delta: float) -> void:
 			if other.is_justice_type:
 				var damage_ratio: float = other.get_justice_damage_multiplier(first_hit_result[1], hanged_thread_radius)
 				damage = other.apply_justice_guard_damage(first_hit_result[1], damage, self, 0.0, damage_ratio, 0.55, 0.0, false)
-			other.take_damage(damage, self)
+			
+			if other.take_damage(damage, self):
+				if _hanged_thread_segments.is_empty():
+					return
 			
 		# drag effect removed as per user request (push force to 0)
 		# var drag: float = 1.0 - clampf(hanged_thread_slow * delta * 4.0, 0.0, 0.4)
@@ -2922,6 +3128,7 @@ func _tick_moon_afterimage_hit_timers(delta: float) -> void:
 func _check_moon_afterimage_hits() -> void:
 	if _moon_afterimage_positions.is_empty():
 		return
+	var current_positions := _moon_afterimage_positions.duplicate()
 	for other in _get_living_enemy_balls():
 		if other in _moon_afterimage_hit_timers:
 			continue
@@ -2929,8 +3136,8 @@ func _check_moon_afterimage_hits() -> void:
 		var overlap_indices: Array[int] = []
 		var current_radius = moon_afterimage_radius * (2.2 if has_moon_lunar_eclipse else 1.0)
 		
-		for i in range(_moon_afterimage_positions.size() - 1, -1, -1):
-			var afterimage_pos: Vector2 = _moon_afterimage_positions[i]
+		for i in range(current_positions.size() - 1, -1, -1):
+			var afterimage_pos: Vector2 = current_positions[i]
 			var distance: float = afterimage_pos.distance_to(other.global_position)
 			if distance > other.ball_radius + current_radius:
 				continue
@@ -2952,47 +3159,58 @@ func _check_moon_afterimage_hits() -> void:
 			root_dur *= mult
 			
 		if other.is_justice_type:
-			var first_hit_pos = _moon_afterimage_positions[overlap_indices[0]]
+			var first_hit_pos = current_positions[overlap_indices[0]]
 			var damage_ratio: float = other.get_justice_damage_multiplier(first_hit_pos, current_radius)
 			damage = other.apply_justice_guard_damage(first_hit_pos, damage, self, 0.0, damage_ratio, 0.72, 0.0, false)
 		
 		other.take_damage(damage, self)
+		if _moon_afterimage_positions.is_empty():
+			return
 		other.apply_root(root_dur)
 		
 		# Consume used afterimages
 		for idx in overlap_indices:
-			_moon_afterimage_positions.remove_at(idx)
-			_moon_afterimage_ttls.remove_at(idx)
+			if idx < _moon_afterimage_positions.size():
+				_moon_afterimage_positions.remove_at(idx)
+				_moon_afterimage_ttls.remove_at(idx)
 		queue_redraw()
 		break # One enemy hit per frame to be safe
 
 	# Spawnlings
+	if _moon_afterimage_positions.is_empty(): return
+	current_positions = _moon_afterimage_positions.duplicate()
 	for spawnling in _get_enemy_empress_spawnlings():
 		if spawnling in _moon_afterimage_hit_timers:
 			continue
 		var current_radius = moon_afterimage_radius * (2.2 if has_moon_lunar_eclipse else 1.0)
-		for i in range(_moon_afterimage_positions.size() - 1, -1, -1):
-			var afterimage_pos: Vector2 = _moon_afterimage_positions[i]
+		for i in range(current_positions.size() - 1, -1, -1):
+			var afterimage_pos: Vector2 = current_positions[i]
 			var distance: float = afterimage_pos.distance_to(spawnling.global_position)
 			if distance > spawnling.ball_radius + current_radius:
 				continue
 			_moon_afterimage_hit_timers[spawnling] = moon_afterimage_target_cooldown
 			spawnling.take_damage(moon_afterimage_damage, self)
-			_moon_afterimage_positions.remove_at(i)
-			_moon_afterimage_ttls.remove_at(i)
+			if _moon_afterimage_positions.is_empty():
+				return
+			if i < _moon_afterimage_positions.size():
+				_moon_afterimage_positions.remove_at(i)
+				_moon_afterimage_ttls.remove_at(i)
 			queue_redraw()
 			break
 
 func _check_laser_damage() -> void:
+	if laser_points.size() < 2:
+		return
+	var current_points := laser_points.duplicate()
 	var other_balls = get_tree().get_nodes_in_group("balls")
 	for other in other_balls:
 		if not (other is Ball) or not is_hostile_to_ball(other) or other.is_dead:
 			continue
 		
 		# Check each laser segment
-		for i in range(laser_points.size() - 1):
-			var p1: Vector2 = laser_points[i]
-			var p2: Vector2 = laser_points[i + 1]
+		for i in range(current_points.size() - 1):
+			var p1: Vector2 = current_points[i]
+			var p2: Vector2 = current_points[i + 1]
 			var lane_points: Array[Array] = [[p1, p2]]
 			var prism_multiplier: float = 1.0
 			var hit_radius_bonus: float = 0.0
@@ -3017,6 +3235,8 @@ func _check_laser_damage() -> void:
 						break
 					if not other.take_damage(damage_amount, self):
 						break
+					if laser_points.is_empty():
+						return
 					var push_dir = (other.global_position - closest_point).normalized()
 					if push_dir.length_squared() <= 0.001:
 						push_dir = Vector2.RIGHT.rotated(randf() * TAU)
@@ -3029,14 +3249,17 @@ func _check_laser_damage() -> void:
 			if has_magician_prism_lattice and _laser_prism_root_timers.has(other):
 				break
 	for spawnling in _get_enemy_empress_spawnlings():
-		for i in range(laser_points.size() - 1):
-			var p1: Vector2 = laser_points[i]
-			var p2: Vector2 = laser_points[i + 1]
+		if laser_points.is_empty(): return
+		for i in range(current_points.size() - 1):
+			var p1: Vector2 = current_points[i]
+			var p2: Vector2 = current_points[i + 1]
 			var result: Array = _dist_to_segment_with_closest(spawnling.global_position, p1, p2)
 			var dist: float = result[0]
 			var prism_bonus: float = 16.0 if has_magician_prism_lattice else 0.0
 			if dist < spawnling.ball_radius + prism_bonus:
 				spawnling.take_damage(laser_damage * (16.0 if not has_magician_prism_lattice else 30.0), self)
+				if laser_points.is_empty():
+					return
 				break
 
 func _dist_to_segment_with_closest(p: Vector2, a: Vector2, b: Vector2) -> Array:
@@ -3272,12 +3495,12 @@ func _draw() -> void:
 	
 	if runtime_contact_mods.has("pocket_bellows") and _pocket_bellows_stacks > 0:
 		for i in range(_pocket_bellows_stacks):
-			var angle := -PI * 0.5 + TAU * float(i) / float(POCKET_BELLOWS_MAX_STACKS)
+			var angle := -PI * 0.5 + TAU * float(i) / float(pocket_bellows_max_stacks)
 			var flame_pos := Vector2.RIGHT.rotated(angle) * (ball_radius + 10.0)
 			draw_circle(flame_pos, 4.0, Color(1.0, 0.4, 0.1, 0.9))
 			
 	if _polished_lens_timer > 0.0:
-		var lens_ratio := _polished_lens_timer / POLISHED_LENS_WINDOW
+		var lens_ratio: float = _polished_lens_timer / polished_lens_window
 		draw_arc(Vector2.ZERO, ball_radius + 8.0, 0.0, TAU * lens_ratio, 24, Color(1.0, 1.0, 1.0, 0.6), 2.0, true)
 
 	if runtime_contact_mods.has("magnet_storm_crown"):
@@ -4134,8 +4357,9 @@ func take_damage(amount: float, _from_ball: Ball = null) -> bool:
 		_from_ball._update_hp_display()
 		
 	current_hp = max(0.0, current_hp - amount)
-	if runtime_contact_mods.has("lionheart_rivet"):
+	if runtime_contact_mods.has("lionheart_rivet") and _lionheart_rivet_cooldown_timer <= 0.0:
 		_trigger_lionheart_rivet_ray(_from_ball)
+		_lionheart_rivet_cooldown_timer = lionheart_rivet_cooldown
 	_update_hp_display()
 	hp_changed.emit(self, current_hp)
 	_flash_hit()
@@ -4163,7 +4387,7 @@ func apply_slow(multiplier: float, duration: float) -> void:
 func apply_burn(duration: float, stacks: int = 1) -> void:
 	if duration <= 0.0:
 		return
-	_burn_stacks = mini(_burn_stacks + stacks, BURN_MAX_STACKS)
+	_burn_stacks = mini(_burn_stacks + stacks, burn_max_stacks)
 	_burn_timer = maxf(_burn_timer, duration)
 	_flash_hit()
 	queue_redraw()
@@ -4177,8 +4401,8 @@ func _update_burn(delta: float) -> void:
 	_burn_tick_timer -= delta
 	
 	if _burn_tick_timer <= 0.0:
-		_burn_tick_timer = BURN_TICK_INTERVAL
-		var total_damage = BURN_DAMAGE_PER_TICK * _burn_stacks
+		_burn_tick_timer = burn_tick_interval
+		var total_damage = burn_damage_per_tick * _burn_stacks
 		take_damage(total_damage)
 	
 	if _burn_timer <= 0.0:

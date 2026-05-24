@@ -279,7 +279,7 @@
     {
       "category": "hero_mod",
       "combat_text": "本球若连续 3 秒未发生碰撞，则进入蓄势状态；下一次撞墙时将瞬移至最近敌人头顶并猛力砸落。",
-      "cost": 3.0,
+      "cost": 8.0,
       "design_intent": "重球奇观件，将慢速劣势转化为爆发。",
       "id": "snail_pendulum",
       "name": "蜗牛钟摆",
@@ -560,7 +560,9 @@
         ]
       ],
       "stats": {
-        "speed_multiplier": 1.2
+        "speed_multiplier": 1.2,
+        "durability": 0.0,
+        "respawn_time": 0.0
       },
       "tags": [
         "环境",
@@ -589,7 +591,9 @@
       "stats": {
         "bolt_damage": 4.0,
         "bolt_range": 260.0,
-        "speed_multiplier": 1.28
+        "speed_multiplier": 1.28,
+        "durability": 0.0,
+        "respawn_time": 0.0
       },
       "tags": [
         "环境",
@@ -618,7 +622,9 @@
       "stats": {
         "effect_radius": 140.0,
         "slow_duration": 1.25,
-        "slow_multiplier": 0.74
+        "slow_multiplier": 0.74,
+        "durability": 0.0,
+        "respawn_time": 0.0
       },
       "tags": [
         "环境",
@@ -642,7 +648,9 @@
       ],
       "stats": {
         "hits_needed": 5.0,
-        "max_coins": 3.0
+        "max_coins": 3.0,
+        "durability": 0.0,
+        "respawn_time": 0.0
       },
       "tags": [
         "环境",
@@ -676,7 +684,9 @@
         "cloud_radius": 120.0,
         "cooldown": 0.9,
         "silence_duration": 1.2,
-        "slow_multiplier": 0.6
+        "slow_multiplier": 0.6,
+        "durability": 0.0,
+        "respawn_time": 0.0
       },
       "tags": [
         "环境",
@@ -712,7 +722,9 @@
       ],
       "stats": {
         "bleed_damage": 3.4,
-        "damage": 4.5
+        "damage": 4.5,
+        "durability": 0.0,
+        "respawn_time": 0.0
       },
       "tags": [
         "环境",
@@ -747,12 +759,15 @@
         ]
       ],
       "stats": {
-        "damage": 3.0,
-        "projectile_count": 5.0
+        "cooldown": 1.5,
+        "damage": 4.2,
+        "marble_count": 5.0,
+        "durability": 0.0,
+        "respawn_time": 0.0
       },
       "tags": [
-        "环境",
-        "弹幕"
+        "爆炸",
+        "动能"
       ]
     },
     {
@@ -784,7 +799,9 @@
       ],
       "stats": {
         "burn_damage": 2.0,
-        "explosion_damage": 12.0
+        "explosion_damage": 12.0,
+        "durability": 0.0,
+        "respawn_time": 0.0
       },
       "tags": [
         "环境",
@@ -824,7 +841,9 @@
       ],
       "stats": {
         "orbit_duration": 2.5,
-        "speed_bonus": 1.6
+        "speed_bonus": 1.6,
+        "durability": 0.0,
+        "respawn_time": 0.0
       },
       "tags": [
         "环境",
@@ -998,6 +1017,152 @@
       "tags": [
         "主将",
         "光环"
+      ]
+    },
+    {
+      "category": "floor_tile",
+      "combat_text": "当球踩踏此地块时，向前方（我方右，敌方左）发射一根滚木。滚木穿透我方单位与建筑，击退并伤害路径上的敌方球。",
+      "cost": 6.0,
+      "design_intent": "强力击退与直线清场，适合在狭窄区域拦截敌人。",
+      "id": "rolling_log",
+      "name": "复仇滚木",
+      "name_en": "Rolling Log",
+      "shape": "1x2",
+      "shape_cells": [
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          1.0
+        ]
+      ],
+      "stats": {
+        "cooldown": 3.0,
+        "damage": 9.0,
+        "duration": 2.5,
+        "knockback": 1200.0,
+        "speed": 500.0,
+        "width": 160.0
+      },
+      "tags": [
+        "地块",
+        "击退",
+        "自然"
+      ]
+    },
+    {
+      "category": "hero_mod",
+      "combat_text": "该球上场时，在场地上可部署的位置随机空投 3 个毒性孢子。孢子具有 5 点生命值，碰撞时造成 3 点伤害并附带毒属性效果。",
+      "cost": 9.0,
+      "design_intent": "开场制造混乱并提供持续性毒素输出。",
+      "id": "toxic_spore_pod",
+      "name": "毒刺孢子荚",
+      "name_en": "Toxic Spore Pod",
+      "stats": {
+        "damage": 3.0,
+        "hp": 5.0,
+        "poison_damage": 2.0,
+        "poison_duration": 2.0,
+        "spawn_count": 3.0
+      },
+      "tags": [
+        "剧毒",
+        "召唤",
+        "自然"
+      ]
+    },
+    {
+      "category": "floor_tile",
+      "combat_text": "大型流沙陷阱，进入该区域的敌方球移动速度减少 60%。",
+      "cost": 7.0,
+      "design_intent": "大面积控场，限制敌方高机动单位的发挥。",
+      "id": "quicksand_trap",
+      "name": "流沙陷阱",
+      "name_en": "Quicksand Trap",
+      "shape": "2x2",
+      "shape_cells": [
+        [
+          0.0,
+          0.0
+        ],
+        [
+          1.0,
+          0.0
+        ],
+        [
+          0.0,
+          1.0
+        ],
+        [
+          1.0,
+          1.0
+        ]
+      ],
+      "stats": {
+        "slow_multiplier": 0.4
+      },
+      "tags": [
+        "地块",
+        "减速",
+        "自然"
+      ]
+    },
+    {
+      "category": "floor_tile",
+      "combat_text": "进入该区域的敌方球会受到诅咒，受到的所有伤害增加 25%，持续 5 秒。",
+      "cost": 8.0,
+      "design_intent": "标记敌人，配合高频攻击实现快速击杀。",
+      "id": "vulnerability_trap",
+      "name": "易伤诅咒地毯",
+      "name_en": "Vulnerability Trap",
+      "shape": "1x2",
+      "shape_cells": [
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          1.0
+        ]
+      ],
+      "stats": {
+        "duration": 5.0,
+        "multiplier": 1.25
+      },
+      "tags": [
+        "地块",
+        "诅咒",
+        "易伤"
+      ]
+    },
+    {
+      "category": "floor_tile",
+      "combat_text": "隐蔽的地雷，敌方球踩上去时造成 10 点伤害并附加流血效果。触发后消失（仅生效一次）。",
+      "cost": 5.0,
+      "design_intent": "一次性高额伤害陷阱，适合防御薄弱区域。",
+      "id": "spike_mine_trap",
+      "name": "尖刺地雷",
+      "name_en": "Spike Mine Trap",
+      "shape": "1x1",
+      "shape_cells": [
+        [
+          0.0,
+          0.0
+        ]
+      ],
+      "stats": {
+        "damage": 10.0,
+        "bleed_duration": 4.0,
+        "bleed_base": 1.5,
+        "bleed_speed": 0.2
+      },
+      "tags": [
+        "地块",
+        "陷阱",
+        "动能"
       ]
     }
   ]

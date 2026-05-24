@@ -18,6 +18,7 @@ const DARK_VORTEX_FIELD_SCRIPT_PATH: String = "res://scripts/dark_vortex_field.g
 const ECHO_SHELL_MISSILE_SCRIPT_PATH: String = "res://scripts/echo_shell_missile.gd"
 const HOLLOW_PEARL_FIELD_SCRIPT_PATH: String = "res://scripts/hollow_pearl_field.gd"
 const MARBLE_FIREWORK_PROJECTILE_SCRIPT_PATH: String = "res://scripts/marble_firework_projectile.gd"
+const TOXIC_SPORE_SCRIPT_PATH: String = "res://scripts/toxic_spore.gd"
 const IRON_CHESTNUT_SPIKE_SCRIPT_PATH: String = "res://scripts/iron_chestnut_spike.gd"
 const INKJET_NOZZLE_CLOUD_SCRIPT_PATH: String = "res://scripts/inkjet_nozzle_cloud.gd"
 const MERCURY_REMNANT_SCRIPT_PATH: String = "res://scripts/mercury_remnant.gd"
@@ -97,11 +98,16 @@ var root_timer: float = 0.0
 var slow_timer: float = 0.0
 var slow_multiplier: float = 1.0
 var contact_damage_base: float = 0.0
+
+# Durability and Respawn
+var _is_hologram: bool = false
+var _hologram_timer: float = 0.0
 var contact_damage_bonus: float = 0.0
 var contact_damage_debuff_amount: float = 0.0
 var contact_damage_debuff_timer: float = 0.0
 var _collision_event_cooldowns: Dictionary = {}
 var runtime_contact_mods: Array[String] = []
+var external_speed_modifiers: Dictionary = {} # source_id -> multiplier
 var spring_horseshoe_armed: bool = false
 var spring_horseshoe_bonus_damage: float = 3.0
 var leaden_heart_reflect_damage: float = 2.5
@@ -185,6 +191,8 @@ var gutted_stacks: int = 0
 var gutted_timer: float = 0.0
 var gutted_base_bleed_per_second: float = 0.0
 var gutted_speed_bleed_per_second: float = 0.0
+var vulnerability_timer: float = 0.0
+var vulnerability_multiplier: float = 1.25
 
 # Burn properties
 var _burn_stacks: int = 0
@@ -357,6 +365,14 @@ var has_vampire_leech_all: bool = false # Vampire drain heals from all hits
 var has_chariot_fire_trail: bool = false # Dash leaves fire
 var has_hermit_omni_gaze: bool = false # Hermit gaze is 360 but shorter range
 var has_magician_prism_lattice: bool = false # Laser walls gain prism side-beams
+
+# Toxic Spore Pod properties
+var toxic_spore_spawn_count: int = 0
+var toxic_spore_hp: float = 5.0
+var toxic_spore_damage: float = 3.0
+var toxic_spore_poison_damage: float = 2.0
+var toxic_spore_poison_duration: float = 2.0
+var _toxic_spore_pod_triggered: bool = false
 var has_tower_collapse_salvo: bool = false # Tower shotgun pellets split once
 var has_hanged_fate_noose: bool = false # Hanged man threads root on multiple hits
 var has_empress_swarm_throne: bool = false # Spawnlings split on death
@@ -483,20 +499,12 @@ func _ready() -> void:
 		collision_event.connect(_on_builtin_collision_event)
 
 func _load_death_scythe_texture() -> void:
-	var image: Image = Image.load_from_file(DEATH_SCYTHE_TEXTURE_PATH)
-	if image == null or image.is_empty():
-		_death_scythe_texture = null
-		return
-	_death_scythe_texture = ImageTexture.create_from_image(image)
+	if ResourceLoader.exists(DEATH_SCYTHE_TEXTURE_PATH):
+		_death_scythe_texture = load(DEATH_SCYTHE_TEXTURE_PATH)
 
 func _load_strength_axe_texture() -> void:
-	if not FileAccess.file_exists(STRENGTH_AXE_TEXTURE_PATH):
-		return
-	var image: Image = Image.load_from_file(STRENGTH_AXE_TEXTURE_PATH)
-	if image == null or image.is_empty():
-		_strength_axe_texture = null
-		return
-	_strength_axe_texture = ImageTexture.create_from_image(image)
+	if ResourceLoader.exists(STRENGTH_AXE_TEXTURE_PATH):
+		_strength_axe_texture = load(STRENGTH_AXE_TEXTURE_PATH)
 
 func _refresh_contact_monitor() -> void:
 	contact_monitor = true
@@ -543,7 +551,66 @@ func apply_poison(damage: float, duration: float) -> void:
 func _on_ball_body_entered(body: Node) -> void:
 	if is_dead:
 		return
+		
+	# Durability check for destructible fixtures
+	if body is StaticBody2D and body.has_meta("is_destructible"):
+		_handle_fixture_durability(body)
+		
 	_emit_collision_event(body)
+
+func _handle_fixture_durability(fixture: StaticBody2D) -> void:
+	if fixture.get_meta("is_hologram", false):
+		return
+		
+	var max_dur = float(fixture.get_meta("max_durability", 0.0))
+	if max_dur <= 0.0:
+		return
+		
+	var cur_dur = float(fixture.get_meta("current_durability", max_dur))
+	cur_dur -= 1.0
+	fixture.set_meta("current_durability", cur_dur)
+	
+	# Visual feedback for damage
+	_spawn_world_effect_pulse(global_position, Color(1, 1, 1, 0.4), ball_radius * 1.5, 0.15)
+	
+	if cur_dur <= 0.0:
+		_break_fixture(fixture)
+
+func _break_fixture(fixture: StaticBody2D) -> void:
+	var respawn_time = float(fixture.get_meta("respawn_time", 0.0))
+	
+	# Disable collision
+	fixture.collision_layer = 0
+	fixture.set_meta("is_hologram", true)
+	
+	# Break effect
+	_spawn_world_effect_pulse(fixture.global_position, Color(1, 1, 1, 0.8), 80.0, 0.4)
+	
+	# Visual feedback (Hologram look)
+	fixture.modulate.a = 0.2
+	
+	if respawn_time > 0.0:
+		var timer = get_tree().create_timer(respawn_time)
+		timer.timeout.connect(_respawn_fixture.bind(fixture))
+	else:
+		# If no respawn, just hide it completely (but keep the object for potential logic)
+		fixture.visible = false
+
+func _respawn_fixture(fixture: StaticBody2D) -> void:
+	if not is_instance_valid(fixture):
+		return
+		
+	# Restore collision
+	fixture.collision_layer = 4
+	fixture.set_meta("is_hologram", false)
+	fixture.set_meta("current_durability", float(fixture.get_meta("max_durability", 1.0)))
+	
+	# Restore visuals
+	fixture.visible = true
+	fixture.modulate.a = 0.92 # Match standard fixture alpha
+	
+	# Respawn effect
+	_spawn_world_effect_pulse(fixture.global_position, Color(0.4, 0.8, 1.0, 0.6), 100.0, 0.5)
 
 func _emit_collision_event(body: Node, manual_contact_pos: Vector2 = Vector2.ZERO) -> void:
 	var collision_type := _get_collision_event_type(body)
@@ -884,6 +951,10 @@ func set_runtime_contact_mods(mod_ids: Array[String]) -> void:
 	if runtime_contact_mods.has("blue_salt_shell"):
 		silence_timer = 0.0
 	
+	if runtime_contact_mods.has("toxic_spore_pod") and not _toxic_spore_pod_triggered:
+		_toxic_spore_pod_triggered = true
+		call_deferred("_trigger_toxic_spore_pod")
+	
 	if runtime_contact_mods.has("wolftrap_jaw"):
 		_wolftrap_jaw_targets_hit.clear()
 	if runtime_contact_mods.has("polished_lens"):
@@ -947,6 +1018,12 @@ func _sync_item_stats() -> void:
 				snail_pendulum_charge_time = float(stats.get("charge_time", snail_pendulum_charge_time))
 				snail_pendulum_slam_radius = float(stats.get("slam_radius", snail_pendulum_slam_radius))
 				snail_pendulum_slam_damage = float(stats.get("slam_damage", snail_pendulum_slam_damage))
+			"toxic_spore_pod":
+				toxic_spore_spawn_count = int(stats.get("spawn_count", 3))
+				toxic_spore_hp = float(stats.get("hp", 5.0))
+				toxic_spore_damage = float(stats.get("damage", 3.0))
+				toxic_spore_poison_damage = float(stats.get("poison_damage", 2.0))
+				toxic_spore_poison_duration = float(stats.get("poison_duration", 2.0))
 			"lionheart_rivet":
 				lionheart_rivet_base_damage = float(stats.get("base_damage", lionheart_rivet_base_damage))
 				lionheart_rivet_cooldown = float(stats.get("cooldown", lionheart_rivet_cooldown))
@@ -1759,6 +1836,10 @@ func _physics_process(delta: float) -> void:
 		contact_damage_debuff_timer = maxf(0.0, contact_damage_debuff_timer - delta)
 		if contact_damage_debuff_timer <= 0.0:
 			contact_damage_debuff_amount = 0.0
+	if vulnerability_timer > 0.0:
+		vulnerability_timer = maxf(0.0, vulnerability_timer - delta)
+		if vulnerability_timer <= 0.0:
+			queue_redraw()
 	if _leaden_heart_reflect_cooldown > 0.0:
 		_leaden_heart_reflect_cooldown = maxf(0.0, _leaden_heart_reflect_cooldown - delta)
 	if _magnet_button_cooldown > 0.0:
@@ -1874,9 +1955,18 @@ func _physics_process(delta: float) -> void:
 	var current_speed: float = linear_velocity.length()
 	var effective_max_speed: float = max_speed
 	var effective_min_speed: float = min_speed
+	
+	# Apply external multipliers (Non-stacking: take the strongest slow)
+	var external_mult := 1.0
+	for m in external_speed_modifiers.values():
+		external_mult = minf(external_mult, m)
+	
 	if slow_timer > 0.0:
-		effective_max_speed = maxf(70.0, max_speed * slow_multiplier)
-		effective_min_speed = minf(min_speed * slow_multiplier, effective_max_speed)
+		effective_max_speed = maxf(70.0, max_speed * slow_multiplier * external_mult)
+		effective_min_speed = minf(min_speed * slow_multiplier * external_mult, effective_max_speed)
+	elif external_mult < 1.0:
+		effective_max_speed = maxf(70.0, max_speed * external_mult)
+		effective_min_speed = minf(min_speed * external_mult, effective_max_speed)
 	if root_timer > 0.0:
 		linear_velocity = Vector2.ZERO
 	elif is_death_type and _death_state != DEATH_STATE_IDLE:
@@ -2093,9 +2183,18 @@ func _integrate_forces(state: PhysicsDirectBodyState2D) -> void:
 
 	var effective_max_speed: float = max_speed
 	var effective_min_speed: float = min_speed
+	
+	# Apply external multipliers (multiplicative)
+	var external_mult := 1.0
+	for m in external_speed_modifiers.values():
+		external_mult *= m
+		
 	if slow_timer > 0.0:
-		effective_max_speed = maxf(70.0, max_speed * slow_multiplier)
-		effective_min_speed = minf(min_speed * slow_multiplier, effective_max_speed)
+		effective_max_speed = maxf(70.0, max_speed * slow_multiplier * external_mult)
+		effective_min_speed = minf(min_speed * slow_multiplier * external_mult, effective_max_speed)
+	elif external_mult < 1.0:
+		effective_max_speed = maxf(70.0, max_speed * external_mult)
+		effective_min_speed = minf(min_speed * external_mult, effective_max_speed)
 	
 	# Skip speed enforcement if we are in a special movement state (Death/Justice)
 	# as they set their own velocities in _physics_process which is still acceptable 
@@ -3506,11 +3605,11 @@ func _clamp_point_to_arena(point: Vector2, radius: float) -> Vector2:
 	var min_y := arena_rect.position.y + margin
 	var max_y := arena_rect.end.y - margin
 	if max_x < min_x:
-		var center_x := (arena_rect.position.x + arena_rect.end.x) * 0.5
+		var center_x: float = (arena_rect.position.x + arena_rect.end.x) * 0.5
 		min_x = center_x
 		max_x = center_x
 	if max_y < min_y:
-		var center_y := (arena_rect.position.y + arena_rect.end.y) * 0.5
+		var center_y: float = (arena_rect.position.y + arena_rect.end.y) * 0.5
 		min_y = center_y
 		max_y = center_y
 	return Vector2(
@@ -3860,6 +3959,11 @@ func _draw() -> void:
 			var slash_center: Vector2 = slash_dir * (ball_radius * 0.45)
 			var slash_normal: Vector2 = Vector2(-slash_dir.y, slash_dir.x)
 			draw_line(slash_center - slash_normal * 7.0, slash_center + slash_normal * 7.0, Color(1.0, 0.36, 0.32, 0.9), 2.0)
+	if vulnerability_timer > 0.0:
+		# Purple pulsing outline for vulnerability
+		var pulse = (sin(Time.get_ticks_msec() * 0.012) * 0.5 + 0.5)
+		var v_color = Color(0.6, 0.2, 0.8, 0.6 + pulse * 0.4)
+		draw_arc(Vector2.ZERO, ball_radius + 6.0, 0, TAU, 64, v_color, 4.0, true)
 	if _parry_flash_timer > 0.0:
 		var alpha = _parry_flash_timer / 0.15
 		var flash_local = _parry_flash_pos - global_position
@@ -4447,7 +4551,11 @@ func take_damage(amount: float, _from_ball: Ball = null) -> bool:
 		_from_ball.current_hp = minf(_from_ball.max_hp, _from_ball.current_hp + amount * 0.45)
 		_from_ball._update_hp_display()
 		
-	current_hp = max(0.0, current_hp - amount)
+	var final_amount = amount
+	if vulnerability_timer > 0.0:
+		final_amount *= vulnerability_multiplier
+		
+	current_hp = max(0.0, current_hp - final_amount)
 	if runtime_contact_mods.has("lionheart_rivet") and _lionheart_rivet_cooldown_timer <= 0.0:
 		_trigger_lionheart_rivet_ray(_from_ball)
 		_lionheart_rivet_cooldown_timer = lionheart_rivet_cooldown
@@ -4537,6 +4645,59 @@ func apply_contact_damage_debuff(amount: float, duration: float) -> void:
 		return
 	contact_damage_debuff_amount = maxf(contact_damage_debuff_amount, amount)
 	contact_damage_debuff_timer = maxf(contact_damage_debuff_timer, duration)
+
+func add_external_speed_modifier(source_id: String, multiplier: float) -> void:
+	external_speed_modifiers[source_id] = multiplier
+
+func remove_external_speed_modifier(source_id: String) -> void:
+	external_speed_modifiers.erase(source_id)
+
+func apply_vulnerability(duration: float, multiplier: float = 1.25) -> void:
+	if duration <= 0.0:
+		return
+	vulnerability_timer = maxf(vulnerability_timer, duration)
+	vulnerability_multiplier = multiplier
+	queue_redraw()
+
+func _trigger_toxic_spore_pod() -> void:
+	var spore_script = load(TOXIC_SPORE_SCRIPT_PATH)
+	if not spore_script:
+		return
+		
+	for i in range(toxic_spore_spawn_count):
+		var spore = RigidBody2D.new()
+		spore.set_script(spore_script)
+		spore.source_ball = self
+		spore.team_id = team_id
+		spore.max_hp = toxic_spore_hp
+		spore.current_hp = toxic_spore_hp
+		spore.impact_damage = toxic_spore_damage
+		spore.poison_damage = toxic_spore_poison_damage
+		spore.poison_duration = toxic_spore_poison_duration
+		
+		var spawn_pos = _get_random_deployable_pos()
+		spore.position = spawn_pos
+		
+		# Add to arena node
+		get_parent().add_child(spore)
+
+func _get_random_deployable_pos() -> Vector2:
+	# Default fallback to arena center area
+	var arena_size = 700.0
+	var padding = 120.0
+	var random_pos = Vector2(
+		randf_range(-arena_size/2 + padding, arena_size/2 - padding),
+		randf_range(-arena_size/2 + padding, arena_size/2 - padding)
+	)
+	
+	# Try to find a more precise "deployable" position from GameManager
+	var main_scene = get_tree().root.get_node_or_null("Main")
+	if main_scene and main_scene.has_method("_get_random_unlocked_cell_pos"):
+		var grid_pos = main_scene._get_random_unlocked_cell_pos(team_id)
+		if grid_pos != Vector2.ZERO:
+			return grid_pos
+			
+	return random_pos
 
 func get_contact_damage() -> float:
 	return maxf(0.0, contact_damage_base + contact_damage_bonus - contact_damage_debuff_amount)

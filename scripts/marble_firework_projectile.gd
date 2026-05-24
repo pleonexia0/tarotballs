@@ -81,54 +81,51 @@ func _try_damage_target(target: Node) -> bool:
 	
 	var attacker: Ball = source_ball if is_instance_valid(source_ball) else null
 	
-	# Determine if target is a Ball or similar entity
-	var is_ball := target is Ball or target.get_class() == "RigidBody2D" and target.has_method("is_hostile_to_ball")
-	
-	if is_ball:
-		var ball_target: Ball = target as Ball
-		if ball_target == null: # Type cast failed but it's still a ball-like entity
-			ball_target = target
-			
-		if ball_target.is_dead:
-			return false
-			
-		# Hostility check
-		if attacker != null:
-			if not attacker.is_hostile_to_ball(ball_target):
-				return false
+	# Hostility check helper
+	var is_hostile := true
+	if attacker != null:
+		if target is Ball:
+			is_hostile = attacker.is_hostile_to_ball(target)
+		elif target.has_method("is_hostile_to_ball"):
+			is_hostile = target.is_hostile_to_ball(attacker)
 		elif target.get("team_id") != null:
-			# If attacker is lost, try to avoid friendly fire by checking groups or metadata if available
-			# For now, if attacker is lost, we treat it as neutral (hostile to everyone)
-			pass
+			is_hostile = int(target.get("team_id")) != attacker.team_id
+	elif target.get("team_id") != null:
+		# Without attacker, everything is hostile to everything? 
+		# Or maybe we assume it belongs to the team that spawned it.
+		pass
+
+	if not is_hostile:
+		return false
+		
+	# Death check
+	if target.get("is_dead") == true:
+		return false
 			
-		var target_id := ball_target.get_instance_id()
-		if _hit_cooldowns.has(target_id):
-			return true # Still count as hit to prevent passing through
-			
-		_hit_cooldowns[target_id] = 0.22
-		if ball_target.has_method("try_justice_block_from_point") and ball_target.try_justice_block_from_point(global_position, damage, attacker, 110.0):
-			_ricochet_from_point(ball_target.global_position)
+	var target_id := target.get_instance_id()
+	if _hit_cooldowns.has(target_id):
+		return true # Still count as hit to prevent passing through
+		
+	_hit_cooldowns[target_id] = 0.22
+	
+	# Block check (only for Balls)
+	if target is Ball:
+		if target.has_method("try_justice_block_from_point") and target.try_justice_block_from_point(global_position, damage, attacker, 110.0):
+			_ricochet_from_point(target.global_position)
 			return true
 			
-		ball_target.take_damage(damage, attacker)
-		if ball_target.has_method("_spawn_contact_effect_pulse"):
-			ball_target._spawn_contact_effect_pulse(Color(1.0, 0.62, 0.18, 0.88), ball_target.ball_radius * 1.18)
-		_ricochet_from_point(ball_target.global_position)
-		return true
-		
-	elif target is EmpressSpawnling:
-		var spawnling_target: EmpressSpawnling = target
-		if spawnling_target.is_dead:
-			return false
-		if attacker != null and not attacker.is_hostile_to_spawnling(spawnling_target):
-			return false
-		spawnling_target.take_damage(damage, attacker)
-		_ricochet_from_point(spawnling_target.global_position)
-		return true
-	
-	# Fallback for other damageable objects
+	# Apply damage
 	target.take_damage(damage, attacker)
-	_ricochet_from_node(target)
+	
+	# Visual feedback
+	if target.has_method("_spawn_contact_effect_pulse"):
+		target.call("_spawn_contact_effect_pulse", Color(1.0, 0.62, 0.18, 0.88), 15.0)
+	
+	# Ricochet
+	var target_pos := global_position
+	if target is Node2D:
+		target_pos = target.global_position
+	_ricochet_from_point(target_pos)
 	return true
 
 func _ricochet_from_node(node: Node) -> void:

@@ -39,8 +39,10 @@ func can_place_item(item_id: String, origin: Vector2i, rotation_steps: int = 0, 
 	if item_def.is_empty():
 		return false
 	
+	var category := str(item_def.get("category", ""))
+	
 	# Check fixture limit
-	if str(item_def.get("category", "")) == "arena_fixture":
+	if category == "arena_fixture":
 		var fixture_count := 0
 		for index in range(placed_items.size()):
 			if index == ignore_index:
@@ -54,7 +56,7 @@ func can_place_item(item_id: String, origin: Vector2i, rotation_steps: int = 0, 
 	for cell in _resolve_item_cells(item_def, origin, rotation_steps):
 		if not is_cell_unlocked(cell):
 			return false
-		if is_cell_occupied(cell, ignore_index):
+		if is_cell_occupied(cell, ignore_index, category):
 			return false
 	return true
 
@@ -65,6 +67,7 @@ func place_item(item_id: String, origin: Vector2i, rotation_steps: int = 0, extr
 		"item_id": item_id,
 		"origin": origin,
 		"rotation": posmod(rotation_steps, 4),
+		"category": ItemCatalog.get_item(item_id).get("category", "")
 	}
 	for key in extra_data.keys():
 		entry[key] = extra_data[key]
@@ -79,12 +82,30 @@ func remove_item_at(cell: Vector2i) -> Dictionary:
 	placed_items.remove_at(index)
 	return removed
 
-func get_item_index_at(cell: Vector2i) -> int:
+func get_item_indices_at(cell: Vector2i) -> Array[int]:
+	var indices: Array[int] = []
 	for index in range(placed_items.size()):
 		for occupied_cell in get_cells_for_entry(placed_items[index]):
 			if occupied_cell == cell:
-				return index
-	return -1
+				indices.append(index)
+	return indices
+
+func get_entries_at(cell: Vector2i) -> Array[Dictionary]:
+	var entries: Array[Dictionary] = []
+	for index in get_item_indices_at(cell):
+		entries.append(placed_items[index])
+	return entries
+
+func get_item_index_at(cell: Vector2i) -> int:
+	# Prioritize arena_fixtures for single-item selection logic
+	var indices = get_item_indices_at(cell)
+	if indices.is_empty():
+		return -1
+	for idx in indices:
+		var item_def = ItemCatalog.get_item(str(placed_items[idx].get("item_id", "")))
+		if str(item_def.get("category", "")) == "arena_fixture":
+			return idx
+	return indices[0]
 
 func get_entry_at(cell: Vector2i) -> Dictionary:
 	var index := get_item_index_at(cell)
@@ -95,10 +116,21 @@ func get_entry_at(cell: Vector2i) -> Dictionary:
 func is_cell_unlocked(cell: Vector2i) -> bool:
 	return cell.x >= 0 and cell.y >= 0 and cell.x < active_width and cell.y < active_height
 
-func is_cell_occupied(cell: Vector2i, ignore_index: int = -1) -> bool:
+func is_cell_occupied(cell: Vector2i, ignore_index: int = -1, placing_category: String = "") -> bool:
 	for index in range(placed_items.size()):
 		if index == ignore_index:
 			continue
+			
+		# Check for overlapping rules: Floor tiles and Arena fixtures can overlap.
+		if placing_category != "":
+			var existing_item_id := str(placed_items[index].get("item_id", ""))
+			var existing_def := ItemCatalog.get_item(existing_item_id)
+			var existing_category := str(existing_def.get("category", ""))
+			
+			if (placing_category == "floor_tile" and existing_category == "arena_fixture") or \
+			   (placing_category == "arena_fixture" and existing_category == "floor_tile"):
+				continue
+
 		for occupied_cell in get_cells_for_entry(placed_items[index]):
 			if occupied_cell == cell:
 				return true

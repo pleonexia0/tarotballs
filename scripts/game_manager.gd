@@ -42,6 +42,8 @@ var _pseudo_placement_preview_node: Node2D = null
 var _pseudo_grid_cell_size: float = 32.0
 var _pseudo_grid_container: GridContainer = null
 
+var rolling_log_projectile_script: GDScript = preload("res://scripts/projectiles/rolling_log.gd")
+
 var balls: Array[Ball] = []
 var match_active: bool = false
 var match_time: float = 0.0
@@ -693,7 +695,7 @@ func _show_handbook_ui() -> void:
 		
 		var data_list = []
 		if type == "items":
-			data_list = ItemCatalog.get_all_items()
+			data_list = ItemCatalog.get_all_items().filter(func(item): return item.get("category") != "hero_ball")
 		else:
 			data_list = fighters_data
 			
@@ -1380,7 +1382,8 @@ func _update_pseudo_placement_preview() -> void:
 		return
 	var item_id: String = str(entry.get("item_id", ""))
 	var item_def: Dictionary = ItemCatalog.get_item(item_id)
-	if item_def.is_empty() or str(item_def.get("category", "")) != "arena_fixture":
+	var category := str(item_def.get("category", ""))
+	if item_def.is_empty() or (category != "arena_fixture" and category != "floor_tile"):
 		return
 		
 	var shape_cells: Array = item_def.get("shape_cells", [[0, 0]]) as Array
@@ -1700,8 +1703,9 @@ func _on_pseudo_board_cell_pressed(cell: Vector2i) -> void:
 			pseudo_pending_rotation = 0
 			_build_shop_build_ui()
 			return
-		if str(item_def.get("category", "")) != "arena_fixture":
-			pseudo_build_status_text = "%s 不是地块环境件，请在背包里点击装备。" % str(item_def.get("name", "道具"))
+		var category := str(item_def.get("category", ""))
+		if category != "arena_fixture" and category != "floor_tile":
+			pseudo_build_status_text = "%s 不是环境建筑或地块道具，请在背包里点击装备。" % str(item_def.get("name", "道具"))
 			pseudo_pending_shop_entry_id = ""
 			_build_shop_build_ui()
 			return
@@ -1733,17 +1737,26 @@ func _on_pseudo_board_cell_pressed(cell: Vector2i) -> void:
 func _get_pseudo_board_cell_label(cell: Vector2i) -> String:
 	if not pseudo_run_state.player_board.is_cell_unlocked(cell):
 		return ""
-	var entry := pseudo_run_state.player_board.get_entry_at(cell)
-	if entry.is_empty():
+	var entries := pseudo_run_state.player_board.get_entries_at(cell)
+	if entries.is_empty():
 		return ""
-	var item_def := ItemCatalog.get_item(str(entry.get("item_id", "")))
+		
+	# If there are multiple items, show a special indicator
+	var label := ""
+	if entries.size() > 1:
+		label = "+"
+	
+	# Show the name of the top-most item (prioritizing fixture)
+	var top_entry = pseudo_run_state.player_board.get_entry_at(cell)
+	var item_def := ItemCatalog.get_item(str(top_entry.get("item_id", "")))
 	if item_def.is_empty():
-		return "?"
-	var origin := BoardState._read_cell(entry.get("origin", Vector2i.ZERO))
+		return label + "?"
+		
+	var origin := BoardState._read_cell(top_entry.get("origin", Vector2i.ZERO))
 	if origin == cell:
 		var item_name := str(item_def.get("name", "道具"))
-		return item_name.substr(0, mini(item_name.length(), 2))
-	return "■"
+		return label + item_name.substr(0, mini(item_name.length(), 2))
+	return label + "■"
 
 func _start_pseudo_self_test() -> void:
 	_clear_balls()
@@ -1848,7 +1861,7 @@ func _spawn_relay_ball(team_id: int, roster_index: int, plan: Dictionary = {}) -
 	# Anti-stuck detection
 	_clear_spawn_area(pos)
 	
-	var ball := _spawn_pseudo_hero_ball(hero_id, pos, team_id, item_plan, extra_mods, plan.get("meta", {}))
+	var ball: Ball = _spawn_pseudo_hero_ball(hero_id, pos, team_id, item_plan, extra_mods, plan.get("meta", {}))
 	if is_instance_valid(ball):
 		ball.apply_central_impulse(Vector2(randf_range(-380, 380), randf_range(-260, 260)))
 	return ball
@@ -1876,7 +1889,7 @@ func _spawn_pseudo_hero_ball(hero_id: String, pos: Vector2, team_id: int, item_p
 	var fighter_index := _find_fighter_index_by_name(hero_id)
 	if fighter_index < 0:
 		return null
-	var ball := _spawn_fighter(fighters_data[fighter_index], pos)
+	var ball: Ball = _spawn_fighter(fighters_data[fighter_index], pos)
 	ball.team_id = team_id
 	_apply_enemy_mirror_visual_variant(ball, hero_id, team_id)
 	
@@ -1909,6 +1922,31 @@ func _player_roster_has_hero(hero_id: String) -> bool:
 			return true
 	return false
 
+func _get_random_unlocked_cell_pos(team: int) -> Vector2:
+	var board = pseudo_run_state.player_board if team == 0 else pseudo_run_state.enemy_board
+	if not board:
+		return Vector2.ZERO
+		
+	var unlocked_cells = []
+	for x in range(board.active_width):
+		for y in range(board.active_height):
+			var cell = Vector2i(x, y)
+			if board.is_cell_unlocked(cell):
+				unlocked_cells.append(cell)
+				
+	if unlocked_cells.is_empty():
+		return Vector2.ZERO
+		
+	var random_cell = unlocked_cells[randi() % unlocked_cells.size()]
+	# Convert cell to world position
+	var cell_size := CombatDirector.GRID_CELL_SIZE
+	var center_x: float = -350.0 + (random_cell.x + 0.5) * cell_size.x
+	var center_y: float = -350.0 + (random_cell.y + 0.5) * cell_size.y
+	if team != 0:
+		center_x = 350.0 - (random_cell.x + 0.5) * cell_size.x
+		
+	return Vector2(center_x, center_y)
+
 func _make_enemy_mirror_color(base_color: Color) -> Color:
 	var shifted_hue := fposmod(base_color.h + ENEMY_MIRROR_HUE_SHIFT, 1.0)
 	var shifted_sat := clampf(base_color.s * (1.0 + ENEMY_MIRROR_SAT_BOOST), 0.25, 1.0)
@@ -1923,7 +1961,7 @@ func _refresh_ball_team_colors(ball: Ball) -> void:
 	if not is_instance_valid(ball):
 		return
 	if ball.is_laser_type:
-		var laser_base := ball.ball_color
+		var laser_base: Color = ball.ball_color
 		if ball.weapon_color.a > 0.01:
 			laser_base = ball.weapon_color
 		ball.laser_color = _make_laser_color(laser_base)
@@ -1984,7 +2022,11 @@ func _pick_random_pseudo_enemy_hero() -> String:
 	return full_pool[randi() % full_pool.size()]
 
 func _spawn_pseudo_fixture_from_plan(fixture_plan: Dictionary) -> void:
-	if str(fixture_plan.get("category", "")) != "arena_fixture":
+	var category := str(fixture_plan.get("category", ""))
+	if category == "floor_tile":
+		_spawn_floor_tile_logic(fixture_plan)
+		return
+	if category != "arena_fixture":
 		return
 	var item_id := str(fixture_plan.get("item_id", ""))
 	var item_def := ItemCatalog.get_item(item_id)
@@ -2027,6 +2069,20 @@ func _spawn_pseudo_fixture_from_plan(fixture_plan: Dictionary) -> void:
 	# Apply collision generation from the same local grid cells.
 	_build_collision_shapes_from_cells(body, local_cells, CombatDirector.GRID_CELL_SIZE.x)
 	
+	# Setup durability and respawn logic
+	var stats: Dictionary = item_def.get("stats", {})
+	var max_durability := float(stats.get("durability", 0.0))
+	if max_durability > 0.0:
+		body.set_meta("max_durability", max_durability)
+		body.set_meta("current_durability", max_durability)
+		var respawn_time := float(stats.get("respawn_time", 0.0))
+		body.set_meta("respawn_time", respawn_time)
+		
+		# We need a way to detect hits. Since it's a StaticBody2D, we can use a signal if it was an Area2D,
+		# but for physics collisions, we'll rely on the Ball script calling a method on the obstacle.
+		# Let's add a method or metadata that Ball.gd can check.
+		body.set_meta("is_destructible", true)
+	
 	if not all_centers.is_empty():
 		var label = Label.new()
 		label.text = item_name
@@ -2039,6 +2095,144 @@ func _spawn_pseudo_fixture_from_plan(fixture_plan: Dictionary) -> void:
 		body.add_child(label)
 		
 	arena_node.add_child(body)
+
+func _spawn_floor_tile_logic(fixture_plan: Dictionary) -> void:
+	var item_id := str(fixture_plan.get("item_id", ""))
+	var item_def := ItemCatalog.get_item(item_id)
+	var item_name := str(item_def.get("name", "地块"))
+	
+	var area = Area2D.new()
+	area.position = Vector2.ZERO
+	area.collision_layer = 0
+	area.collision_mask = 1 # Balls
+	
+	area.add_to_group("pseudo_floor_tile")
+	area.set_meta("item_id", item_id)
+	var team_id = int(fixture_plan.get("team_id", 0))
+	area.set_meta("team_id", team_id)
+	
+	# Floor tiles are more transparent
+	var tint := Color(0.42, 0.72, 0.92, 0.25) if team_id == 0 else Color(0.94, 0.46, 0.46, 0.25)
+	var glow := tint.lightened(0.15)
+	glow.a = 0.4
+	
+	var all_centers = fixture_plan.get("cell_centers", [])
+	var shape_cells = fixture_plan.get("shape_cells", [])
+	var origin_cell: Vector2i = fixture_plan.get("origin_cell", Vector2i.ZERO)
+	var anchor: Vector2 = fixture_plan.get("anchor", Vector2.ZERO)
+	var avg_center := Vector2.ZERO
+	if not all_centers.is_empty():
+		for c in all_centers:
+			avg_center += Vector2(c)
+		avg_center /= float(all_centers.size())
+
+	var local_cells := _fixture_plan_to_local_cells(shape_cells, origin_cell, anchor, fixture_plan.get("mirror_x", false))
+
+	_build_composite_visual_from_cells(area, local_cells, CombatDirector.GRID_CELL_SIZE.x, tint, glow)
+	_build_collision_shapes_from_cells(area, local_cells, CombatDirector.GRID_CELL_SIZE.x)
+	
+	# Add direction indicator for testing
+	var dir_node = Node2D.new()
+	dir_node.position = avg_center
+	area.add_child(dir_node)
+	dir_node.set_script(load("res://scripts/direction_indicator.gd"))
+	dir_node.set_meta("direction", Vector2.RIGHT if team_id == 0 else Vector2.LEFT)
+	dir_node.set_meta("color", Color(1, 1, 1, 0.6))
+
+	if item_id == "rolling_log":
+		var stats = item_def.get("stats", {})
+		area.set_meta("next_trigger_time", 0.0)
+		area.body_entered.connect(func(body):
+			if not body is Ball: return
+			var now = Time.get_ticks_msec() * 0.001
+			if now < area.get_meta("next_trigger_time", 0.0):
+				return
+			
+			var log_dir = Vector2.RIGHT if team_id == 0 else Vector2.LEFT
+			_launch_rolling_log(avg_center, log_dir, team_id, stats)
+			area.set_meta("next_trigger_time", now + float(stats.get("cooldown", 3.0)))
+		)
+	elif item_id == "quicksand_trap":
+		var stats = item_def.get("stats", {})
+		var slow_mult = float(stats.get("slow_multiplier", 0.4))
+		var trap_id = "quicksand_%d" % area.get_instance_id()
+		
+		area.body_entered.connect(func(body):
+			if not body is Ball: return
+			if body.team_id != team_id:
+				if body.has_method("add_external_speed_modifier"):
+					body.add_external_speed_modifier(trap_id, slow_mult)
+				else:
+					# Fallback if method doesn't exist yet or is defined differently
+					body.external_speed_modifiers[trap_id] = slow_mult
+		)
+		area.body_exited.connect(func(body):
+			if not body is Ball: return
+			if body.has_method("remove_external_speed_modifier"):
+				body.remove_external_speed_modifier(trap_id)
+			else:
+				body.external_speed_modifiers.erase(trap_id)
+		)
+	elif item_id == "vulnerability_trap":
+		var stats = item_def.get("stats", {})
+		var v_duration = float(stats.get("duration", 5.0))
+		var v_mult = float(stats.get("multiplier", 1.25))
+		
+		area.body_entered.connect(func(body):
+			if not body is Ball: return
+			if body.team_id != team_id:
+				if body.has_method("apply_vulnerability"):
+					body.apply_vulnerability(v_duration, v_mult)
+		)
+	elif item_id == "spike_mine_trap":
+		var stats = item_def.get("stats", {})
+		var damage = float(stats.get("damage", 10.0))
+		var b_dur = float(stats.get("bleed_duration", 4.0))
+		var b_base = float(stats.get("bleed_base", 1.5))
+		var b_speed = float(stats.get("bleed_speed", 0.2))
+		area.set_meta("is_triggered", false)
+		
+		area.body_entered.connect(func(body):
+			if not body is Ball or area.get_meta("is_triggered", false): return
+			if body.team_id != team_id and not body.is_dead:
+				area.set_meta("is_triggered", true)
+				# Trigger explosion effect via ball's helper if available
+				if body.has_method("_spawn_world_effect_pulse"):
+					body.call("_spawn_world_effect_pulse", body.global_position, Color(1.0, 0.3, 0.1, 0.9), 60.0, 0.3)
+				
+				# Deal damage and bleed
+				body.take_damage(damage)
+				body.apply_gutted(1, b_dur, b_base, b_speed, 3)
+				
+				# One-time use: Remove the mine
+				area.queue_free()
+		)
+
+	if not all_centers.is_empty():
+		var label = Label.new()
+		label.text = item_name
+		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		label.position = avg_center + Vector2(-100, (CombatDirector.GRID_CELL_SIZE.y * 0.78) * 0.5 + 4)
+		label.size = Vector2(200, 20)
+		_style_label(label, 14, UI_TEXT_COLOR.lerp(tint, 0.5), 2)
+		label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		area.add_child(label)
+		
+	arena_node.add_child(area)
+
+func _launch_rolling_log(pos: Vector2, direction: Vector2, team: int, stats: Dictionary) -> void:
+	if rolling_log_projectile_script == null:
+		return
+	var log = rolling_log_projectile_script.new()
+	log.position = pos
+	log.velocity = direction * float(stats.get("speed", 950.0))
+	log.team_id = team
+	log.damage = float(stats.get("damage", 12.0))
+	log.knockback = float(stats.get("knockback", 1200.0))
+	log.width = float(stats.get("width", 160.0))
+	log.lifetime = float(stats.get("duration", 2.5))
+	arena_node.add_child(log)
 
 func _fixture_plan_to_local_cells(shape_cells: Array, origin_cell: Vector2i, anchor: Vector2, mirror_x: bool) -> Array[Vector2]:
 	var local_cells: Array[Vector2] = []

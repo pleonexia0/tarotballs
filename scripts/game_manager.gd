@@ -72,6 +72,7 @@ var enemy_roster_index: int = 0
 var player_active_ball: Ball = null
 var enemy_active_ball: Ball = null
 var enemy_roster: Array[Dictionary] = [] # Array of { "hero_id": String, "equipped_items": Array }
+var current_enemy_board: BoardState = null
 var current_match_plan: Dictionary = {}
 var fighters_data: Array = []
 
@@ -1819,6 +1820,7 @@ func _start_pseudo_self_test() -> void:
 		}
 
 	var plan := pseudo_combat_director.build_match_plan(pseudo_run_state, opponent_board, opponent_hero_id, meta)
+	current_enemy_board = opponent_board
 	current_match_plan = plan
 	
 	result_label.text = "遭遇战：%s（%d 人轮换）" % [str(meta.get("enemy_power", "普通")), enemy_roster.size()]
@@ -1922,8 +1924,50 @@ func _player_roster_has_hero(hero_id: String) -> bool:
 			return true
 	return false
 
+func _get_board_for_team(team: int) -> BoardState:
+	if team == 0:
+		return pseudo_run_state.player_board
+	return current_enemy_board
+
+func _board_cell_to_world(board: BoardState, cell: Vector2i, mirror_x: bool) -> Vector2:
+	var half_width := float(board.width) * CombatDirector.GRID_CELL_SIZE.x
+	var half_height := float(board.height) * CombatDirector.GRID_CELL_SIZE.y
+	var origin_x := 0.0 if mirror_x else -half_width
+	var resolved_x := board.width - 1 - cell.x if mirror_x else cell.x
+	return Vector2(
+		origin_x + (float(resolved_x) + 0.5) * CombatDirector.GRID_CELL_SIZE.x,
+		-half_height * 0.5 + (float(cell.y) + 0.5) * CombatDirector.GRID_CELL_SIZE.y
+	)
+
+func _board_cell_has_arena_fixture(board: BoardState, cell: Vector2i) -> bool:
+	for entry in board.get_entries_at(cell):
+		if str(entry.get("category", "")) == "arena_fixture":
+			return true
+	return false
+
+func _find_nearest_open_fixture_cell_world_pos(team: int, world_pos: Vector2) -> Vector2:
+	var board := _get_board_for_team(team)
+	if board == null:
+		return world_pos
+	var nearest_pos := world_pos
+	var nearest_dist_sq := INF
+	var mirror_x := team != 0
+	for x in range(board.active_width):
+		for y in range(board.active_height):
+			var cell := Vector2i(x, y)
+			if not board.is_cell_unlocked(cell):
+				continue
+			if _board_cell_has_arena_fixture(board, cell):
+				continue
+			var cell_world_pos := _board_cell_to_world(board, cell, mirror_x)
+			var dist_sq := world_pos.distance_squared_to(cell_world_pos)
+			if dist_sq < nearest_dist_sq:
+				nearest_dist_sq = dist_sq
+				nearest_pos = cell_world_pos
+	return nearest_pos
+
 func _get_random_unlocked_cell_pos(team: int) -> Vector2:
-	var board = pseudo_run_state.player_board if team == 0 else pseudo_run_state.enemy_board
+	var board := _get_board_for_team(team)
 	if not board:
 		return Vector2.ZERO
 		
@@ -1931,21 +1975,14 @@ func _get_random_unlocked_cell_pos(team: int) -> Vector2:
 	for x in range(board.active_width):
 		for y in range(board.active_height):
 			var cell = Vector2i(x, y)
-			if board.is_cell_unlocked(cell):
+			if board.is_cell_unlocked(cell) and not _board_cell_has_arena_fixture(board, cell):
 				unlocked_cells.append(cell)
 				
 	if unlocked_cells.is_empty():
 		return Vector2.ZERO
 		
 	var random_cell = unlocked_cells[randi() % unlocked_cells.size()]
-	# Convert cell to world position
-	var cell_size := CombatDirector.GRID_CELL_SIZE
-	var center_x: float = -350.0 + (random_cell.x + 0.5) * cell_size.x
-	var center_y: float = -350.0 + (random_cell.y + 0.5) * cell_size.y
-	if team != 0:
-		center_x = 350.0 - (random_cell.x + 0.5) * cell_size.x
-		
-	return Vector2(center_x, center_y)
+	return _board_cell_to_world(board, random_cell, team != 0)
 
 func _make_enemy_mirror_color(base_color: Color) -> Color:
 	var shifted_hue := fposmod(base_color.h + ENEMY_MIRROR_HUE_SHIFT, 1.0)
@@ -2046,20 +2083,27 @@ func _spawn_pseudo_fixture_from_plan(fixture_plan: Dictionary) -> void:
 	
 	body.add_to_group("pseudo_fixture")
 	body.set_meta("item_id", item_id)
-	body.set_meta("team_id", int(fixture_plan.get("team_id", 0)))
-	var tint := Color(0.42, 0.72, 0.92, 0.92) if int(fixture_plan.get("team_id", 0)) == 0 else Color(0.94, 0.46, 0.46, 0.92)
-	var glow := tint.lightened(0.28)
-	var cell_size := CombatDirector.GRID_CELL_SIZE * 0.78
+	var team_id := int(fixture_plan.get("team_id", 0))
+	body.set_meta("team_id", team_id)
 	
 	var all_centers = fixture_plan.get("cell_centers", [])
-	var shape_cells = fixture_plan.get("shape_cells", [])
-	var origin_cell: Vector2i = fixture_plan.get("origin_cell", Vector2i.ZERO)
-	var anchor: Vector2 = fixture_plan.get("anchor", Vector2.ZERO)
 	var avg_center := Vector2.ZERO
 	if not all_centers.is_empty():
 		for c in all_centers:
 			avg_center += Vector2(c)
 		avg_center /= float(all_centers.size())
+
+	if item_id == "castle_ballista":
+		body.set_script(load("res://scripts/castle_ballista.gd"))
+		body.call("setup_ballista", item_def, team_id, avg_center)
+
+	var tint := Color(0.42, 0.72, 0.92, 0.92) if team_id == 0 else Color(0.94, 0.46, 0.46, 0.92)
+	var glow := tint.lightened(0.28)
+	var cell_size := CombatDirector.GRID_CELL_SIZE * 0.78
+	
+	var shape_cells = fixture_plan.get("shape_cells", [])
+	var origin_cell: Vector2i = fixture_plan.get("origin_cell", Vector2i.ZERO)
+	var anchor: Vector2 = fixture_plan.get("anchor", Vector2.ZERO)
 
 	var local_cells := _fixture_plan_to_local_cells(shape_cells, origin_cell, anchor, fixture_plan.get("mirror_x", false))
 
@@ -2207,6 +2251,12 @@ func _spawn_floor_tile_logic(fixture_plan: Dictionary) -> void:
 				# One-time use: Remove the mine
 				area.queue_free()
 		)
+	elif item_id == "gravity_anchor":
+		var stats = item_def.get("stats", {})
+		area.set_meta("next_trigger_time", 0.0)
+		# We'll use a script for the anchor itself to handle the 10s cycle
+		area.set_script(load("res://scripts/gravity_anchor_floor.gd"))
+		area.call("setup_anchor", team_id, stats)
 
 	if not all_centers.is_empty():
 		var label = Label.new()
@@ -2233,6 +2283,24 @@ func _launch_rolling_log(pos: Vector2, direction: Vector2, team: int, stats: Dic
 	log.width = float(stats.get("width", 160.0))
 	log.lifetime = float(stats.get("duration", 2.5))
 	arena_node.add_child(log)
+
+func _spawn_martyr_thorns_pillar(pos: Vector2, team_id: int, source_ball: Ball) -> void:
+	var item_def := ItemCatalog.get_item("martyr_thorns")
+	var stats: Dictionary = item_def.get("stats", {})
+	var pillar := StaticBody2D.new()
+	pillar.set_script(load("res://scripts/martyr_thorns_pillar.gd"))
+	pillar.global_position = _find_nearest_open_fixture_cell_world_pos(team_id, pos)
+	pillar.team_id = team_id
+	pillar.source_ball = source_ball
+	pillar.needle_interval = float(stats.get("needle_interval", 1.6))
+	pillar.needle_damage = float(stats.get("needle_damage", 2.2))
+	pillar.needle_speed = float(stats.get("needle_speed", 420.0))
+	pillar.needle_turn_speed = float(stats.get("needle_turn_speed", 1.55))
+	pillar.bleed_duration = float(stats.get("bleed_duration", 4.0))
+	pillar.bleed_base = float(stats.get("bleed_base", 0.45))
+	pillar.bleed_speed = float(stats.get("bleed_speed", 0.2))
+	pillar.bleed_max_stacks = int(stats.get("bleed_max_stacks", 3))
+	arena_node.add_child(pillar)
 
 func _fixture_plan_to_local_cells(shape_cells: Array, origin_cell: Vector2i, anchor: Vector2, mirror_x: bool) -> Array[Vector2]:
 	var local_cells: Array[Vector2] = []
@@ -4074,6 +4142,9 @@ func _build_enemy_relay_stats(ball: Ball) -> String:
 func _on_ball_died(dead_ball: Ball) -> void:
 	if not match_active and (player_active_ball != dead_ball and enemy_active_ball != dead_ball):
 		return
+	_try_trigger_ball_kill_heal(dead_ball)
+	if is_instance_valid(dead_ball) and dead_ball.has_martyr_thorns:
+		_spawn_martyr_thorns_pillar(dead_ball.global_position, dead_ball.team_id, dead_ball)
 		
 	# Find which side died
 	if dead_ball == player_active_ball:
@@ -4090,6 +4161,28 @@ func _on_ball_died(dead_ball: Ball) -> void:
 			_schedule_relay_spawn(1, enemy_roster_index)
 		else:
 			_check_match_end()
+
+func _try_trigger_ball_kill_heal(dead_ball: Ball) -> void:
+	if not is_instance_valid(dead_ball):
+		return
+	for ball_node in get_tree().get_nodes_in_group("balls"):
+		if not (ball_node is Ball):
+			continue
+		var ball: Ball = ball_node
+		if ball.is_dead or ball == dead_ball:
+			continue
+		if not ball.is_hostile_to_ball(dead_ball):
+			continue
+		if not ball.runtime_contact_mods.has("triumph_blood_goblet"):
+			continue
+		var heal_amount := maxf(0.0, ball.kill_heal_amount)
+		if heal_amount <= 0.0:
+			continue
+		ball.current_hp = minf(ball.max_hp, ball.current_hp + heal_amount)
+		ball._update_hp_display()
+		ball.hp_changed.emit(ball, ball.current_hp)
+		if ball.has_method("_spawn_contact_effect_pulse"):
+			ball.call("_spawn_contact_effect_pulse", Color(0.88, 0.16, 0.22, 0.94), ball.ball_radius * 1.6, 0.24)
 
 func _schedule_relay_spawn(team_id: int, index: int) -> void:
 	# Wait 1.2s before spawning next ball

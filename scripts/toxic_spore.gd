@@ -85,7 +85,7 @@ func _on_body_entered(body: Node) -> void:
 		if target_ball.team_id != team_id and not target_ball.is_dead:
 			# Deal damage
 			var attacker = source_ball if is_instance_valid(source_ball) else self
-			target_ball.take_damage(impact_damage, attacker)
+			target_ball.take_damage(impact_damage, attacker, false, true)
 			# Apply poison
 			target_ball.apply_poison(poison_damage, poison_duration)
 			

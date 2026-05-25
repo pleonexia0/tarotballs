@@ -2,18 +2,21 @@
   "items": [
     {
       "category": "hero_mod",
-      "combat_text": "本球撞墙后进入充能状态；下一次撞击敌球时释放充能，造成额外伤害。",
-      "cost": 2.0,
-      "design_intent": "简单的蓄能件，鼓励利用反弹增强下一击。",
+      "combat_text": "当敌方球靠近本球时，触发一股强大的斥力将彼此弹开。每 15 秒最多触发一次。",
+      "cost": 5.0,
+      "design_intent": "重做：防突脸神器。为远程或技能型主将提供安全的输出距离。",
       "id": "spring_horseshoe",
       "name": "弹簧马蹄",
       "name_en": "Spring Horseshoe",
       "stats": {
-        "bonus_damage": 3.0
+        "cooldown": 15.0,
+        "repulsion_force": 600.0,
+        "trigger_radius": 80.0
       },
       "tags": [
-        "动能",
-        "蓄力"
+        "防御",
+        "排斥",
+        "机动"
       ]
     },
     {
@@ -157,39 +160,40 @@
     },
     {
       "category": "hero_mod",
-      "combat_text": "本球撞击任何单位时，向前方释放一道月牙波纹，切割路径上的所有敌人。",
+      "combat_text": "本球每发生 5 次撞击（任何撞击），向最近的敌方球发射一道缓慢移动的月牙剑气，穿过障碍物并造成 6 点伤害。",
       "cost": 5.0,
-      "design_intent": "穿透型输出件，增加碰撞时的视觉打击面。",
+      "design_intent": "重做：将碰撞频率转化为远程打击。剑气具有穿透障碍的能力，但在命中单位后消失。",
       "id": "crescent_cutter",
       "name": "月牙刀片",
       "name_en": "Crescent Cutter",
       "stats": {
-        "cooldown": 0.5,
-        "damage": 2.4,
-        "radius": 120.0
+        "damage": 6.0,
+        "speed": 350.0,
+        "trigger_hits": 5.0
       },
       "tags": [
         "锋刃",
-        "波纹"
+        "剑气",
+        "爆发"
       ]
     },
     {
       "category": "hero_mod",
-      "combat_text": "本球被敌球连续碰撞 3 次后，会触发一次骨骼爆鸣冲击波，震飞附近敌球并震散投射物。",
+      "combat_text": "登场时获得 12 点护甲。受到伤害时触发半径 60 的冲击波，造成 2 点伤害并清除范围内的敌方投射物。",
       "cost": 6.0,
-      "design_intent": "受击反制件，提供极强的生存空间。",
+      "design_intent": "重做：将防御转化为反制手段。登场护甲提供初始生存，受击触发的冲击波能有效清理近身弹幕。",
       "id": "beetle_bulwark",
       "name": "胖甲虫壳",
       "name_en": "Beetle Bulwark",
       "stats": {
-        "cooldown": 1.6,
-        "radius": 230.0,
-        "trigger_hits": 3.0
+        "armor_gain": 12.0,
+        "shockwave_radius": 60.0,
+        "shockwave_damage": 2.0
       },
       "tags": [
         "自然",
-        "骨骼",
-        "爆发"
+        "防御",
+        "反击"
       ]
     },
     {
@@ -346,20 +350,23 @@
     },
     {
       "category": "hero_mod",
-      "combat_text": "本球每场对局首次高速撞击敌球时，引发大范围黏液爆炸，使周围敌球大幅减速。",
+      "combat_text": "登场时，在敌方半场随机投掷一枚炸弹。爆炸造成 15 点伤害，并留下一片持续 60 秒的糖浆区域，使其中的敌人减速 30%。",
       "cost": 8.0,
-      "design_intent": "开局控场件，瞬间打乱敌方节奏。",
+      "design_intent": "重做：开局即封锁敌方区域。高额爆炸伤害配合长效减速区，能够有效限制敌方主将的初始走位。",
       "id": "molasses_bomb",
       "name": "黑糖炸弹",
       "name_en": "Molasses Bomb",
       "stats": {
-        "explosion_radius": 200.0,
-        "slow_duration": 3.0,
-        "slow_multiplier": 0.5
+        "explosion_damage": 15.0,
+        "explosion_radius": 60.0,
+        "puddle_duration": 60.0,
+        "puddle_radius": 60.0,
+        "slow_multiplier": 0.7
       },
       "tags": [
         "爆炸",
-        "减速"
+        "减速",
+        "封锁"
       ]
     },
     {
@@ -507,7 +514,7 @@
     },
     {
       "category": "hero_mod",
-      "combat_text": "本球每累计发生 5 次碰撞，召唤一颗巨大的陨石砸向最近的敌人。",
+      "combat_text": "本球每累计发生 5 次碰撞，召唤一颗超巨型陨石砸向最近的敌人。直击造成全额伤害；若未直击，周围敌人仍会受到一半的溅射伤害。",
       "cost": 15.0,
       "design_intent": "后期终极核心，提供极高频的高额大范围伤害。",
       "id": "star_map_core",
@@ -851,6 +858,63 @@
       ]
     },
     {
+      "category": "arena_fixture",
+      "combat_text": "每隔 5 秒，沿固定朝向向敌方半场发射一支重弩箭。命中敌球造成 6 点伤害并施加 1 层破甲。若命中墙壁，则留下断箭造成 3 点碰撞伤害。",
+      "cost": 6.0,
+      "design_intent": "低门槛的路线封锁机关。配合减速效果能够稳定为主将创造破甲窗口。",
+      "id": "castle_ballista",
+      "name": "城堡弩机",
+      "name_en": "Castle Ballista",
+      "shape": "1x1",
+      "shape_cells": [
+        [
+          0.0,
+          0.0
+        ]
+      ],
+      "stats": {
+        "cooldown": 5.0,
+        "bolt_damage": 6.0,
+        "broken_arrow_damage": 3.0,
+        "broken_arrow_duration": 5.0,
+        "armor_break_stacks": 1
+      },
+      "tags": [
+        "环境",
+        "弩箭",
+        "破甲",
+        "封锁"
+      ]
+    },
+    {
+      "category": "floor_tile",
+      "combat_text": "每隔 10 秒在自身位置生成一个引力漩涡。经过 1.2 秒预警后，将附近的敌方球强力牵引至中心，持续 2.2 秒。",
+      "cost": 7.0,
+      "design_intent": "强力位移控制地块，用于破坏敌方走位或配合 AOE 技能。",
+      "id": "gravity_anchor",
+      "name": "引力锚点",
+      "name_en": "Gravity Anchor",
+      "shape": "1x1",
+      "shape_cells": [
+        [
+          0.0,
+          0.0
+        ]
+      ],
+      "stats": {
+        "cooldown": 10.0,
+        "warning_duration": 1.2,
+        "active_duration": 2.2,
+        "pull_radius": 140.0,
+        "pull_force": 800.0
+      },
+      "tags": [
+        "环境",
+        "控制",
+        "虚空"
+      ]
+    },
+    {
       "category": "hero_ball",
       "combat_text": "正面迎敌，抵消前方攻击，并反击蓄力审判波。",
       "cost": 20.0,
@@ -1074,6 +1138,47 @@
       ]
     },
     {
+      "category": "hero_mod",
+      "combat_text": "本球阵亡时，原地长出一根永久的荆棘柱。荆棘柱会周期性向敌球发射弱追踪血针；敌球直接撞到柱子时也会附加流血。",
+      "cost": 10.0,
+      "design_intent": "将阵亡位置转化为持续威胁点，形成残局中的地图压制。",
+      "id": "martyr_thorns",
+      "name": "殉道者荆棘",
+      "name_en": "Martyr Thorns",
+      "stats": {
+        "needle_interval": 1.6,
+        "needle_damage": 2.2,
+        "needle_speed": 420.0,
+        "needle_turn_speed": 1.55,
+        "bleed_duration": 4.0,
+        "bleed_base": 0.45,
+        "bleed_speed": 0.2,
+        "bleed_max_stacks": 3.0
+      },
+      "tags": [
+        "召唤",
+        "流血",
+        "建筑"
+      ]
+    },
+    {
+      "category": "hero_mod",
+      "combat_text": "敌方主球死亡时，本球立刻回复 24 点生命值。该效果可重复触发，但不会因召唤物或建筑死亡而生效。",
+      "cost": 10.0,
+      "design_intent": "高强度残局续航件，只要敌方主球倒下就能维持推进节奏。",
+      "id": "triumph_blood_goblet",
+      "name": "凯旋血杯",
+      "name_en": "Triumph Blood Goblet",
+      "stats": {
+        "heal_amount": 24.0
+      },
+      "tags": [
+        "回复",
+        "击杀",
+        "续航"
+      ]
+    },
+    {
       "category": "floor_tile",
       "combat_text": "大型流沙陷阱，进入该区域的敌方球移动速度减少 60%。",
       "cost": 7.0,
@@ -1163,6 +1268,25 @@
         "地块",
         "陷阱",
         "动能"
+      ]
+    },
+    {
+      "category": "hero_mod",
+      "combat_text": "本球生命值首次降低至最大生命值的 20% 以下且仍然存活时，获得 30 点护甲。护甲可以抵挡直接伤害，但无法抵挡持续性伤害。每场战斗最多触发一次。",
+      "cost": 13.0,
+      "design_intent": "高价残血保命核心。让濒死状态下的主将能够继续作战，但面对持续异常伤害时仍然脆弱。",
+      "id": "berserkers_armor",
+      "name": "狂战士铠甲",
+      "name_en": "Berserker's Armor",
+      "stats": {
+        "armor_amount": 30.0,
+        "trigger_threshold": 0.2
+      },
+      "tags": [
+        "护甲",
+        "残血",
+        "狂战",
+        "防御"
       ]
     }
   ]

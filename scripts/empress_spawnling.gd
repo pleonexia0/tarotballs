@@ -62,7 +62,7 @@ func _physics_process(delta: float) -> void:
 		if attacker != null and not attacker.is_hostile_to_ball(attached_ball):
 			queue_free()
 			return
-		attached_ball.take_damage(attach_damage_per_second * delta, attacker)
+		attached_ball.take_damage(attach_damage_per_second * delta, attacker, false, true)
 		queue_redraw()
 		return
 

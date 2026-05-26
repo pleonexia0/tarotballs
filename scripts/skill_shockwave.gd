@@ -36,7 +36,10 @@ func _fire() -> void:
 		var strength: float = 1.0 - (distance / radius)
 		var final_strength: float = 0.32 + strength * 0.68
 		other.take_damage(damage * final_strength, source_ball)
-		other.apply_central_impulse(offset.normalized() * impulse * final_strength)
+		if other.has_method("apply_external_impulse"):
+			other.apply_external_impulse(offset.normalized() * impulse * final_strength)
+		else:
+			other.apply_central_impulse(offset.normalized() * impulse * final_strength)
 	for spawnling_node in get_tree().get_nodes_in_group("empress_spawnlings"):
 		if not (spawnling_node is EmpressSpawnling):
 			continue

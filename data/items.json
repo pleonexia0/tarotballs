@@ -2,14 +2,14 @@
   "items": [
     {
       "category": "hero_mod",
-      "combat_text": "当敌方球靠近本球时，触发一股强大的斥力将彼此弹开。每 15 秒最多触发一次。",
+      "combat_text": "当敌方球靠近本球时，触发一股强大的斥力将彼此弹开。每 20 秒最多触发一次。",
       "cost": 5.0,
       "design_intent": "重做：防突脸神器。为远程或技能型主将提供安全的输出距离。",
       "id": "spring_horseshoe",
       "name": "弹簧马蹄",
       "name_en": "Spring Horseshoe",
       "stats": {
-        "cooldown": 15.0,
+        "cooldown": 20.0,
         "repulsion_force": 600.0,
         "trigger_radius": 80.0
       },
@@ -21,21 +21,19 @@
     },
     {
       "category": "hero_mod",
-      "combat_text": "本球质量增加且最高速度降低。被敌球高速撞击时，对攻击者造成反震伤害并将其猛力弹开。",
-      "cost": 3.0,
-      "design_intent": "重球防御件，适合对抗高速冲击。",
+      "combat_text": "登场时获得 20 点护甲。免疫除了碰撞（障碍物，墙壁，球）之外的作用力。",
+      "cost": 7.0,
+      "design_intent": "重做：极致抗性件。通过完全免疫外部位移干扰来保证自身的走位稳定性，适合重型或需要站桩的球体。",
       "id": "leaden_heart",
       "name": "铅心坠",
       "name_en": "Leaden Heart",
       "stats": {
-        "mass_scale": 1.25,
-        "radius_scale": 1.18,
-        "reflect_damage": 2.5,
-        "speed_scale": 0.92
+        "armor_gain": 20.0
       },
       "tags": [
-        "重型",
-        "反震"
+        "护甲",
+        "抗性",
+        "稳固"
       ]
     },
     {
@@ -65,7 +63,7 @@
       "name_en": "Red Sap Ring",
       "stats": {
         "cooldown": 0.18,
-        "damage": 4.8
+        "damage": 8.0
       },
       "tags": [
         "鲜血",
@@ -91,54 +89,58 @@
     },
     {
       "category": "hero_mod",
-      "combat_text": "本球撞墙后获得短暂的精准窗口；期间下一次撞击敌球将造成显著的额外伤害。",
-      "cost": 3.0,
-      "design_intent": "反弹爆发件，提升精准弹射的收益。",
+      "combat_text": "本球进入对决及击败敌方主将时，获得 1 层镜盾。镜盾会免疫下一次受到的敌方直接技能伤害，并向敌方球反射 10 点伤害，随后破碎。镜盾无法抵挡持续性或异常状态伤害。",
+      "cost": 5.0,
+      "design_intent": "针对单次高爆发技能的防御反击件。通过击杀敌方主将来刷新护盾，提升在车轮战中的连战能力。",
       "id": "polished_lens",
       "name": "抛光镜片",
       "name_en": "Polished Lens",
       "stats": {
-        "window_duration": 0.6
+        "reflect_damage": 10.0,
+        "shield_layers": 1.0
       },
       "tags": [
-        "精准",
-        "爆发"
+        "防御",
+        "反射",
+        "决斗"
       ]
     },
     {
       "category": "hero_mod",
-      "combat_text": "本球被敌球撞击时，向四周爆发一圈铁蒺藜尖刺，对附近所有敌人造成伤害。",
+      "combat_text": "本球受到伤害（生命值扣减）之后获得 10 点护甲。该效果每 40 秒最多触发一次。",
       "cost": 5.0,
-      "design_intent": "被动反伤件，提高防御球的视觉存在感。",
+      "design_intent": "重做：防守反击件。通过牺牲少量生命值换取中长期的生存能力，适合在车轮战中消耗对手的爆发力。",
       "id": "iron_chestnut",
       "name": "铁栗子",
       "name_en": "Iron Chestnut",
       "stats": {
-        "cooldown": 0.8,
-        "spike_count": 8.0,
-        "spike_damage": 1.2
+        "armor_gain": 10.0,
+        "cooldown": 40.0
       },
       "tags": [
-        "重型",
-        "尖刺",
-        "爆发"
+        "护甲",
+        "防御",
+        "生存"
       ]
     },
     {
       "category": "hero_mod",
-      "combat_text": "本球每次撞墙叠加一层热风（最多 3 层）；下一次撞击敌球时消耗所有热风，每层造成 2.0 额外伤害。",
+      "combat_text": "本球撞击墙壁或柱子时，沿反弹方向喷出一道强风。强风命中敌方球时将其明显推开。每 4 秒最多触发一次。",
       "cost": 5.0,
-      "design_intent": "火焰流蓄能件，适合高频弹墙构筑。",
+      "design_intent": "重做：主动路线操控组件。通过反弹不断制造推位机会，将敌人吹向陷阱或领域。",
       "id": "pocket_bellows",
       "name": "小风箱",
       "name_en": "Pocket Bellows",
       "stats": {
-        "damage_per_stack": 3.0,
-        "max_stacks": 3.0
+        "cooldown": 4.0,
+        "push_force": 1200.0,
+        "wind_width": 100.0
       },
       "tags": [
-        "火焰",
-        "蓄力"
+        "气流",
+        "反弹",
+        "击退",
+        "控制"
       ]
     },
     {
@@ -187,8 +189,8 @@
       "name_en": "Beetle Bulwark",
       "stats": {
         "armor_gain": 12.0,
-        "shockwave_radius": 60.0,
-        "shockwave_damage": 2.0
+        "shockwave_damage": 2.0,
+        "shockwave_radius": 60.0
       },
       "tags": [
         "自然",
@@ -198,18 +200,20 @@
     },
     {
       "category": "hero_mod",
-      "combat_text": "本球撞击敌球时，有概率生成一枚受诅咒的铜币。战斗结束后，这些铜币可能转化为金币。",
+      "combat_text": "本球参与的每轮对决开始后，在场地中央掉落 1 枚幸运铜币。本球率先触碰则收集铜币（整场战斗胜利后每枚转化 1 金币）；敌方球率先触碰则铜币爆炸造成 5 点伤害。",
       "cost": 4.0,
-      "design_intent": "经济类构筑件，将碰撞转化为长期优势。",
+      "design_intent": "重做：在战场中央制造一个双方都会影响结果的小目标。即使未能收集铜币，敌人碰到它也会承担伤害；而如果连续抢到铜币，则能换取长期经济优势。",
       "id": "lucky_copper_bell",
       "name": "幸运铜铃",
       "name_en": "Lucky Copper Bell",
       "stats": {
-        "cooldown": 0.5
+        "coin_explosion_damage": 5.0,
+        "coin_gold_value": 1.0
       },
       "tags": [
         "幸运",
-        "财富"
+        "财富",
+        "争夺"
       ]
     },
     {
@@ -265,19 +269,20 @@
     },
     {
       "category": "hero_mod",
-      "combat_text": "本球撞击生命值低于 35% 的敌球时，造成巨额额外穿刺伤害。",
+      "combat_text": "当敌方球生命值低于 35% 时，其每次受到非异常状态伤害时，都会额外受到 5 点穿刺伤害。",
       "cost": 5.0,
-      "design_intent": "补刀专用件，加快收割节奏。",
+      "design_intent": "重做：斩杀增强件。将单次撞击收益改为受击触发，极大地增强了对低血量主将的收割效率，尤其是配合多段伤害（如霰弹、反震）时。",
       "id": "raven_quill",
       "name": "乌鸦羽针",
       "name_en": "Raven Quill",
       "stats": {
-        "bonus_damage": 6.0,
+        "bonus_damage": 5.0,
         "threshold": 0.35
       },
       "tags": [
         "暗影",
-        "斩杀"
+        "斩杀",
+        "联动"
       ]
     },
     {
@@ -317,18 +322,22 @@
     },
     {
       "category": "hero_mod",
-      "combat_text": "本球的撞击伤害随当前实时速度动态提升。速度越快，视觉上的彗尾光效越强。",
-      "cost": 7.0,
-      "design_intent": "速度流核心，将机动性直接转化为破坏力。",
+      "combat_text": "本球以高速撞击墙壁或柱子时，射出 3 枚玻璃碎片。玻璃碎片命中敌方球时造成少量伤害并施加 1 层流血。每 2.5 秒最多触发一次。",
+      "cost": 6.0,
+      "design_intent": "重做：将速度转化为远程消耗手段。鼓励玩家利用反弹角度进行打击，碎片附带的流血效果能有效压制高血量目标。",
       "id": "glass_comet_tail",
       "name": "玻璃彗尾",
       "name_en": "Glass Comet Tail",
       "stats": {
-        "speed_multiplier": 1.0
+        "cooldown": 2.5,
+        "shard_damage": 2.0,
+        "speed_threshold": 400.0
       },
       "tags": [
-        "动能",
-        "速度"
+        "速度",
+        "反弹",
+        "投射物",
+        "流血"
       ]
     },
     {
@@ -340,7 +349,7 @@
       "name": "饼干护符",
       "name_en": "Biscuit Charm",
       "stats": {
-        "heal_amount": 5.0,
+        "heal_amount": 2.0,
         "wall_hits_needed": 4.0
       },
       "tags": [
@@ -378,7 +387,7 @@
       "name": "鱼骨鳍",
       "name_en": "Fishbone Fin",
       "stats": {
-        "centering_force": 0.15
+        "centering_force": 0.3
       },
       "tags": [
         "导向",
@@ -386,35 +395,43 @@
       ]
     },
     {
-      "category": "hero_mod",
-      "combat_text": "本球首次撞击敌球时造成减速与流血；若目标已在流血，则额外附加定身效果。",
+      "category": "floor_tile",
+      "combat_text": "每名敌方球第一次进入该地块范围时，狼牙夹闭合，使其被束缚 5 秒，并施加 6 层流血。对同一颗球只能触发一次。目标阵亡、下一名敌人登场后重置。",
       "cost": 7.0,
-      "design_intent": "控制链核心，适合配合其他流血件。",
+      "design_intent": "车轮战专属的路线抓捕陷阱。为后续手段制造可靠输出窗口。",
       "id": "wolftrap_jaw",
       "name": "狼牙夹",
       "name_en": "Wolftrap Jaw",
+      "shape_cells": [
+        [
+          0.0,
+          0.0
+        ]
+      ],
       "stats": {
-        "bleed_damage": 2.0,
-        "root_duration": 1.0,
-        "slow_multiplier": 0.6
+        "bleed_layers": 6.0,
+        "root_duration": 5.0
       },
       "tags": [
-        "流血",
-        "定身"
+        "地块",
+        "陷阱",
+        "束缚",
+        "流血"
       ]
     },
     {
       "category": "hero_mod",
-      "combat_text": "本球高速撞击敌球时附加灼烧；若目标已在灼烧，则引发一次小范围的火花爆炸。",
+      "combat_text": "每轮对决开始 10 秒后，太阳石扣被点亮。此后若敌方球连续 6 秒没有受到伤害，太阳石会在敌球附近降下一道延迟日光。日光在短暂延迟后爆发，生成持续 3 秒的曝晒区域。敌方球处于曝晒区域中时，获得灼烧。",
       "cost": 8.0,
-      "design_intent": "火焰流核心，通过高频碰撞触发连锁伤害。",
+      "design_intent": "重做：反挂机/反风筝机制。强制惩罚长时间无法造成有效打击的对手。",
       "id": "sunstone_clasp",
       "name": "太阳石扣",
       "name_en": "Sunstone Clasp",
       "stats": {
+        "activation_delay": 10.0,
         "burn_damage": 1.5,
-        "cooldown": 0.6,
-        "explosion_damage": 8.0
+        "exposure_duration": 3.0,
+        "no_damage_threshold": 6.0
       },
       "tags": [
         "火焰",
@@ -567,9 +584,9 @@
         ]
       ],
       "stats": {
-        "speed_multiplier": 1.2,
         "durability": 0.0,
-        "respawn_time": 0.0
+        "respawn_time": 0.0,
+        "speed_multiplier": 1.2
       },
       "tags": [
         "环境",
@@ -598,9 +615,9 @@
       "stats": {
         "bolt_damage": 4.0,
         "bolt_range": 260.0,
-        "speed_multiplier": 1.28,
         "durability": 0.0,
-        "respawn_time": 0.0
+        "respawn_time": 0.0,
+        "speed_multiplier": 1.28
       },
       "tags": [
         "环境",
@@ -627,11 +644,11 @@
         ]
       ],
       "stats": {
-        "effect_radius": 140.0,
-        "slow_duration": 1.25,
-        "slow_multiplier": 0.74,
         "durability": 0.0,
-        "respawn_time": 0.0
+        "effect_radius": 140.0,
+        "respawn_time": 0.0,
+        "slow_duration": 1.25,
+        "slow_multiplier": 0.74
       },
       "tags": [
         "环境",
@@ -654,9 +671,9 @@
         ]
       ],
       "stats": {
+        "durability": 0.0,
         "hits_needed": 5.0,
         "max_coins": 3.0,
-        "durability": 0.0,
         "respawn_time": 0.0
       },
       "tags": [
@@ -690,10 +707,10 @@
       "stats": {
         "cloud_radius": 120.0,
         "cooldown": 0.9,
-        "silence_duration": 1.2,
-        "slow_multiplier": 0.6,
         "durability": 0.0,
-        "respawn_time": 0.0
+        "respawn_time": 0.0,
+        "silence_duration": 1.2,
+        "slow_multiplier": 0.6
       },
       "tags": [
         "环境",
@@ -768,8 +785,8 @@
       "stats": {
         "cooldown": 1.5,
         "damage": 4.2,
-        "marble_count": 5.0,
         "durability": 0.0,
+        "marble_count": 5.0,
         "respawn_time": 0.0
       },
       "tags": [
@@ -806,8 +823,8 @@
       ],
       "stats": {
         "burn_damage": 2.0,
-        "explosion_damage": 12.0,
         "durability": 0.0,
+        "explosion_damage": 12.0,
         "respawn_time": 0.0
       },
       "tags": [
@@ -847,10 +864,10 @@
         ]
       ],
       "stats": {
-        "orbit_duration": 2.5,
-        "speed_bonus": 1.6,
         "durability": 0.0,
-        "respawn_time": 0.0
+        "orbit_duration": 2.5,
+        "respawn_time": 0.0,
+        "speed_bonus": 1.6
       },
       "tags": [
         "环境",
@@ -873,11 +890,11 @@
         ]
       ],
       "stats": {
-        "cooldown": 5.0,
+        "armor_break_stacks": 1.0,
         "bolt_damage": 6.0,
         "broken_arrow_damage": 3.0,
         "broken_arrow_duration": 5.0,
-        "armor_break_stacks": 1
+        "cooldown": 5.0
       },
       "tags": [
         "环境",
@@ -902,11 +919,11 @@
         ]
       ],
       "stats": {
-        "cooldown": 10.0,
-        "warning_duration": 1.2,
         "active_duration": 2.2,
+        "cooldown": 10.0,
+        "pull_force": 800.0,
         "pull_radius": 140.0,
-        "pull_force": 800.0
+        "warning_duration": 1.2
       },
       "tags": [
         "环境",
@@ -1146,14 +1163,14 @@
       "name": "殉道者荆棘",
       "name_en": "Martyr Thorns",
       "stats": {
-        "needle_interval": 1.6,
-        "needle_damage": 2.2,
-        "needle_speed": 420.0,
-        "needle_turn_speed": 1.55,
-        "bleed_duration": 4.0,
         "bleed_base": 0.45,
+        "bleed_duration": 4.0,
+        "bleed_max_stacks": 3.0,
         "bleed_speed": 0.2,
-        "bleed_max_stacks": 3.0
+        "needle_damage": 2.2,
+        "needle_interval": 1.6,
+        "needle_speed": 420.0,
+        "needle_turn_speed": 1.55
       },
       "tags": [
         "召唤",
@@ -1259,10 +1276,10 @@
         ]
       ],
       "stats": {
-        "damage": 10.0,
-        "bleed_duration": 4.0,
         "bleed_base": 1.5,
-        "bleed_speed": 0.2
+        "bleed_duration": 4.0,
+        "bleed_speed": 0.2,
+        "damage": 10.0
       },
       "tags": [
         "地块",

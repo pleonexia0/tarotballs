@@ -89,7 +89,10 @@ func _try_damage_target(target: Node) -> bool:
 		target.take_damage(damage, attacker)
 	if target is RigidBody2D:
 		var push_dir = velocity.normalized()
-		target.apply_central_impulse(push_dir * 150.0)
+		if target.has_method("apply_external_impulse"):
+			target.apply_external_impulse(push_dir * 150.0)
+		else:
+			target.apply_central_impulse(push_dir * 150.0)
 	
 	if can_split:
 		_split_bullet()

@@ -6,7 +6,7 @@ var damage: float
 var armor_break: int
 var broken_arrow_damage: float
 var broken_arrow_duration: float
-var speed: float = 850.0
+var speed: float = 600.0
 
 func setup_bolt(dir: Vector2, team: int, dmg: float, ab: int, bad: float, badur: float) -> void:
 	direction = dir
@@ -20,6 +20,14 @@ func setup_bolt(dir: Vector2, team: int, dmg: float, ab: int, bad: float, badur:
 	# 设置碰撞掩码：1是球，4是墙壁和障碍物
 	collision_layer = 0
 	collision_mask = 1 | 4
+	
+	# 动态添加碰撞形状，确保有判定范围
+	var shape_node := CollisionShape2D.new()
+	var rect_shape := RectangleShape2D.new()
+	# 加粗判定范围：长度 40，宽度 12 (原先只有线绘制，判定范围是 0)
+	rect_shape.size = Vector2(40, 12)
+	shape_node.shape = rect_shape
+	add_child(shape_node)
 
 func _physics_process(delta: float) -> void:
 	position += direction * speed * delta
@@ -33,7 +41,7 @@ func _ready() -> void:
 
 func _on_body_entered(body: Node) -> void:
 	if body is Ball:
-		if body.team_id != team_id:
+		if not body.is_dead and body.team_id != team_id:
 			_on_hit_ball(body)
 	elif body.is_in_group("arena_boundary"):
 		# 弩箭穿过障碍物，仅在命中竞技场边界墙壁时钉入断箭
@@ -45,6 +53,10 @@ func _on_hit_ball(ball: Ball) -> void:
 		ball.take_damage(damage, null, false, true) # is_item_damage = true
 	if ball.has_method("apply_armor_break"):
 		ball.apply_armor_break(armor_break)
+	
+	# 给球一个冲击力
+	if ball.has_method("apply_external_impulse"):
+		ball.apply_external_impulse(direction * 400.0)
 	
 	# 命中特效
 	_spawn_hit_effect()

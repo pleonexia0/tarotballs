@@ -128,9 +128,11 @@ func _cell_to_world(board: BoardState, cell: Vector2i, mirror_x: bool) -> Vector
 	var half_height := float(board.height) * GRID_CELL_SIZE.y
 	var origin_x := 0.0 if mirror_x else -half_width
 	var resolved_x := board.width - 1 - cell.x if mirror_x else cell.x
+	# For central symmetry (point symmetry), we also mirror the Y coordinate for the opponent
+	var resolved_y := board.height - 1 - cell.y if mirror_x else cell.y
 	return Vector2(
 		origin_x + (float(resolved_x) + 0.5) * GRID_CELL_SIZE.x,
-		-half_height * 0.5 + (float(cell.y) + 0.5) * GRID_CELL_SIZE.y
+		-half_height * 0.5 + (float(resolved_y) + 0.5) * GRID_CELL_SIZE.y
 	)
 
 func _entry_anchor_world(board: BoardState, entry: Dictionary, mirror_x: bool) -> Vector2:

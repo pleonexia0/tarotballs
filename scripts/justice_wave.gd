@@ -75,7 +75,10 @@ func _try_damage_target(target: Node) -> bool:
 			if ball_target.is_sun_type or ball_target.is_moon_type or ball_target.is_hanged_man_type:
 				final_knockback *= 1.35
 				ball_target.apply_root(0.18)
-			ball_target.apply_central_impulse(push_dir * final_knockback)
+			if ball_target.has_method("apply_external_impulse"):
+				ball_target.apply_external_impulse(push_dir * final_knockback)
+			else:
+				ball_target.apply_central_impulse(push_dir * final_knockback)
 		queue_free()
 		return true
 	if target is EmpressSpawnling and attacker != null and not attacker.is_hostile_to_spawnling(target):

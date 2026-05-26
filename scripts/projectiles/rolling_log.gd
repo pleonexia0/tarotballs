@@ -84,7 +84,10 @@ func _on_body_entered(body: Node) -> void:
     body.take_damage(damage)
     if body is RigidBody2D:
         var kb_dir = velocity.normalized()
-        body.apply_central_impulse(kb_dir * knockback)
+        if body.has_method("apply_external_impulse"):
+            body.apply_external_impulse(kb_dir * knockback)
+        else:
+            body.apply_central_impulse(kb_dir * knockback)
         
     # 0.5s cooldown per target to avoid multi-hits in one frame
     _hit_cooldowns[body_id] = 0.5

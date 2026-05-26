@@ -47,6 +47,7 @@ var rolling_log_projectile_script: GDScript = preload("res://scripts/projectiles
 var balls: Array[Ball] = []
 var match_active: bool = false
 var match_time: float = 0.0
+var match_lucky_coins: int = 0
 var current_gravity: float = 0.0
 
 # Menu / run state
@@ -615,7 +616,7 @@ func _build_main_menu_ui() -> void:
 	handbook_button.text = "图鉴 (数据编辑)"
 	handbook_button.custom_minimum_size = Vector2(0, 50)
 	_style_button(handbook_button, Color(0.42, 0.72, 0.62))
-	handbook_button.pressed.connect(_show_handbook_ui)
+	handbook_button.pressed.connect(func(): _show_handbook_ui())
 	root.add_child(handbook_button)
 
 	var quit_button = Button.new()
@@ -625,7 +626,10 @@ func _build_main_menu_ui() -> void:
 	quit_button.pressed.connect(func() -> void: get_tree().quit())
 	root.add_child(quit_button)
 
-func _show_handbook_ui() -> void:
+var _handbook_current_type := "items"
+
+func _show_handbook_ui(initial_type: String = "items") -> void:
+	_handbook_current_type = initial_type
 	_free_menu()
 	menu_node = Control.new()
 	menu_node.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -689,38 +693,54 @@ func _show_handbook_ui() -> void:
 	back_btn.pressed.connect(_show_menu)
 	left_side.add_child(back_btn)
 
-	# Logic for switching tabs
-	var show_list = func(type: String):
-		for child in list_container.get_children():
-			child.queue_free()
-		
-		var data_list = []
-		if type == "items":
-			data_list = ItemCatalog.get_all_items().filter(func(item): return item.get("category") != "hero_ball")
-		else:
-			data_list = fighters_data
-			
-		for data in data_list:
-			var btn = Button.new()
-			var d_name = str(data.get("name", data.get("id", "Unknown")))
-			if type == "items" and current_language == "zh":
-				d_name = str(data.get("name", d_name))
-			elif type == "fighters":
-				d_name = _get_localized_fighter_name(d_name)
-				
-			btn.text = d_name
-			btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
-			_style_button(btn, Color(0.25, 0.28, 0.35))
-			btn.pressed.connect(_open_data_editor.bind(data, type, editor_container))
-			list_container.add_child(btn)
-
-	btn_items.pressed.connect(show_list.bind("items"))
-	btn_fighters.pressed.connect(show_list.bind("fighters"))
+	btn_items.pressed.connect(func(): _handbook_current_type = "items"; _update_handbook_list(list_container, editor_container))
+	btn_fighters.pressed.connect(func(): _handbook_current_type = "fighters"; _update_handbook_list(list_container, editor_container))
 
 	# Initial show
-	show_list.call("items")
+	_update_handbook_list(list_container, editor_container)
 
-func _open_data_editor(data: Dictionary, type: String, container: VBoxContainer) -> void:
+func _update_handbook_list(list_container: VBoxContainer, editor_container: VBoxContainer) -> void:
+	for child in list_container.get_children():
+		child.queue_free()
+	
+	var type := _handbook_current_type
+	var data_list = []
+	if type == "items":
+		# Ensure we get fresh data
+		ItemCatalog._loaded = false
+		data_list = ItemCatalog.get_all_items().filter(func(item): return item.get("category") != "hero_ball")
+	else:
+		data_list = fighters_data
+		
+	for data in data_list:
+		var btn = Button.new()
+		var d_id = str(data.get("id", data.get("name", "")))
+		var d_name = str(data.get("name", d_id))
+		if type == "items" and current_language == "zh":
+			d_name = str(data.get("name", d_name))
+		elif type == "fighters":
+			d_name = _get_localized_fighter_name(d_name)
+			
+		btn.text = d_name
+		btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		_style_button(btn, Color(0.25, 0.28, 0.35))
+		
+		# Instead of binding the data dict, we fetch it fresh when pressed
+		btn.pressed.connect(func():
+			var fresh_data
+			if type == "items":
+				fresh_data = ItemCatalog.get_item(d_id)
+			else:
+				for f in fighters_data:
+					if str(f.get("name", "")) == d_id:
+						fresh_data = f
+						break
+			if fresh_data:
+				_open_data_editor(fresh_data, type, editor_container, list_container)
+		)
+		list_container.add_child(btn)
+
+func _open_data_editor(data: Dictionary, type: String, container: VBoxContainer, list_container: VBoxContainer = null) -> void:
 	for child in container.get_children():
 		child.queue_free()
 		
@@ -828,19 +848,40 @@ func _open_data_editor(data: Dictionary, type: String, container: VBoxContainer)
 		else:
 			_apply_and_save_fighter_changes(new_data)
 			
-		_open_data_editor(new_data, type, container)
+		# Refresh the list if container provided
+		if list_container:
+			_update_handbook_list(list_container, container)
+			
+		_open_data_editor(new_data, type, container, list_container)
 	)
 
 func _apply_and_save_item_changes(new_item: Dictionary) -> void:
-	var path := "res://data/items.json"
-	var json_text := FileAccess.get_file_as_string(path)
+	var path := ItemCatalog._get_actual_items_path()
+	var json_text := ""
+	
+	if FileAccess.file_exists(path):
+		json_text = FileAccess.get_file_as_string(path)
+	else:
+		var internal_path := "res://data/items.json"
+		if FileAccess.file_exists(internal_path):
+			json_text = FileAccess.get_file_as_string(internal_path)
+			
+	if json_text == "":
+		printerr("[GameManager] Failed to read items for saving")
+		return
+		
 	var parsed = JSON.parse_string(json_text)
 	if typeof(parsed) == TYPE_DICTIONARY:
 		var items: Array = parsed.get("items", [])
+		var found = false
 		for i in range(items.size()):
 			if str(items[i].get("id", "")) == str(new_item.get("id", "")):
 				items[i] = new_item
+				found = true
 				break
+		
+		if not found:
+			items.append(new_item)
 		
 		var file := FileAccess.open(path, FileAccess.WRITE)
 		if file:
@@ -849,6 +890,8 @@ func _apply_and_save_item_changes(new_item: Dictionary) -> void:
 			# Reload cache
 			ItemCatalog._loaded = false
 			pseudo_item_catalog = ItemCatalog.get_all_items()
+		else:
+			printerr("[GameManager] Failed to save items to %s" % path)
 
 func _apply_and_save_fighter_changes(new_fighter: Dictionary) -> void:
 	for i in range(fighters_data.size()):
@@ -1835,7 +1878,18 @@ func _start_pseudo_self_test() -> void:
 	player_active_ball = _spawn_relay_ball(0, 0, current_match_plan)
 	enemy_active_ball = _spawn_relay_ball(1, 0, current_match_plan)
 	
+	_check_lucky_copper_bell_trigger()
 	_update_stats()
+
+func _check_lucky_copper_bell_trigger() -> void:
+	# Trigger coin drop for any ball that has the mod
+	if is_instance_valid(player_active_ball) and player_active_ball.runtime_contact_mods.has("lucky_copper_bell"):
+		if player_active_ball.has_method("_spawn_lucky_copper_coin"):
+			player_active_ball.call("_spawn_lucky_copper_coin")
+	
+	if is_instance_valid(enemy_active_ball) and enemy_active_ball.runtime_contact_mods.has("lucky_copper_bell"):
+		if enemy_active_ball.has_method("_spawn_lucky_copper_coin"):
+			enemy_active_ball.call("_spawn_lucky_copper_coin")
 
 func _spawn_relay_ball(team_id: int, roster_index: int, plan: Dictionary = {}) -> Ball:
 	var hero_id := ""
@@ -1934,9 +1988,11 @@ func _board_cell_to_world(board: BoardState, cell: Vector2i, mirror_x: bool) -> 
 	var half_height := float(board.height) * CombatDirector.GRID_CELL_SIZE.y
 	var origin_x := 0.0 if mirror_x else -half_width
 	var resolved_x := board.width - 1 - cell.x if mirror_x else cell.x
+	# For central symmetry (point symmetry), mirror both X and Y
+	var resolved_y := board.height - 1 - cell.y if mirror_x else cell.y
 	return Vector2(
 		origin_x + (float(resolved_x) + 0.5) * CombatDirector.GRID_CELL_SIZE.x,
-		-half_height * 0.5 + (float(cell.y) + 0.5) * CombatDirector.GRID_CELL_SIZE.y
+		-half_height * 0.5 + (float(resolved_y) + 0.5) * CombatDirector.GRID_CELL_SIZE.y
 	)
 
 func _board_cell_has_arena_fixture(board: BoardState, cell: Vector2i) -> bool:
@@ -2175,13 +2231,14 @@ func _spawn_floor_tile_logic(fixture_plan: Dictionary) -> void:
 	_build_composite_visual_from_cells(area, local_cells, CombatDirector.GRID_CELL_SIZE.x, tint, glow)
 	_build_collision_shapes_from_cells(area, local_cells, CombatDirector.GRID_CELL_SIZE.x)
 	
-	# Add direction indicator for testing
-	var dir_node = Node2D.new()
-	dir_node.position = avg_center
-	area.add_child(dir_node)
-	dir_node.set_script(load("res://scripts/direction_indicator.gd"))
-	dir_node.set_meta("direction", Vector2.RIGHT if team_id == 0 else Vector2.LEFT)
-	dir_node.set_meta("color", Color(1, 1, 1, 0.6))
+	# Add direction indicator for testing (only for directional tiles)
+	if item_id in ["rolling_log", "castle_ballista"]:
+		var dir_node = Node2D.new()
+		dir_node.position = avg_center
+		area.add_child(dir_node)
+		dir_node.set_script(load("res://scripts/direction_indicator.gd"))
+		dir_node.set_meta("direction", Vector2.RIGHT if team_id == 0 else Vector2.LEFT)
+		dir_node.set_meta("color", Color(1, 1, 1, 0.6))
 
 	if item_id == "rolling_log":
 		var stats = item_def.get("stats", {})
@@ -2257,6 +2314,10 @@ func _spawn_floor_tile_logic(fixture_plan: Dictionary) -> void:
 		# We'll use a script for the anchor itself to handle the 10s cycle
 		area.set_script(load("res://scripts/gravity_anchor_floor.gd"))
 		area.call("setup_anchor", team_id, stats)
+	elif item_id == "wolftrap_jaw":
+		var stats = item_def.get("stats", {})
+		area.set_script(load("res://scripts/wolftrap_jaw_fixture.gd"))
+		area.call("setup_trap", team_id, stats)
 
 	if not all_centers.is_empty():
 		var label = Label.new()
@@ -2312,7 +2373,9 @@ func _fixture_plan_to_local_cells(shape_cells: Array, origin_cell: Vector2i, anc
 		var offset_x := float(cell.x) * cell_size.x
 		var offset_y := float(cell.y) * cell_size.y
 		if mirror_x:
+			# For central symmetry (point symmetry), flip both X and Y offsets for the opponent
 			offset_x *= -1.0
+			offset_y *= -1.0
 		local_cells.append(anchor + Vector2(offset_x, offset_y))
 	return local_cells
 
@@ -2557,6 +2620,7 @@ func _pick_random_enemy_mods(round_idx: int) -> Array:
 	return mods
 
 func _ready() -> void:
+	add_to_group("game_manager")
 	_load_fighters_data()
 	Engine.time_scale = 1.0
 	DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
@@ -2566,11 +2630,22 @@ func _ready() -> void:
 	_bootstrap_pseudo_pvp_foundation()
 	_show_menu()
 
+func _get_actual_fighters_path() -> String:
+	var internal_path := "res://data/fighters.json"
+	if OS.has_feature("editor"):
+		return internal_path
+	else:
+		return OS.get_executable_path().get_base_dir().path_join("fighters.json")
+
 func _load_fighters_data() -> void:
-	var path := "res://data/fighters.json"
+	var path := _get_actual_fighters_path()
 	if not FileAccess.file_exists(path):
-		fighters_data = FIGHTERS # Fallback to constant
-		return
+		var internal_path := "res://data/fighters.json"
+		if path != internal_path and FileAccess.file_exists(internal_path):
+			path = internal_path
+		else:
+			fighters_data = FIGHTERS # Fallback to constant
+			return
 		
 	var json_text := FileAccess.get_file_as_string(path)
 	var parsed = JSON.parse_string(json_text)
@@ -2591,7 +2666,7 @@ func _load_fighters_data() -> void:
 		fighters_data = FIGHTERS
 
 func _save_fighters_data() -> void:
-	var path := "res://data/fighters.json"
+	var path := _get_actual_fighters_path()
 	var export_list := []
 	for f in fighters_data:
 		var copy = f.duplicate(true)
@@ -2609,6 +2684,8 @@ func _save_fighters_data() -> void:
 	if file:
 		file.store_string(JSON.stringify(data, "  "))
 		file.close()
+	else:
+		printerr("[GameManager] Failed to save fighters to %s" % path)
 
 func _bootstrap_pseudo_pvp_foundation() -> void:
 	pseudo_run_state = RunState.new()
@@ -2736,7 +2813,10 @@ func _trigger_emperor_blast() -> void:
 				var blast_dir = (ball.global_position - cell_center).normalized()
 				if blast_dir.length() < 0.1:
 					blast_dir = Vector2.UP.rotated(randf() * TAU)
-				ball.apply_central_impulse(blast_dir * EMPEROR_BLAST_IMPULSE)
+				if ball.has_method("apply_external_impulse"):
+					ball.apply_external_impulse(blast_dir * EMPEROR_BLAST_IMPULSE)
+				else:
+					ball.apply_central_impulse(blast_dir * EMPEROR_BLAST_IMPULSE)
 	
 	active_grid_cells.clear()
 	queue_redraw()
@@ -2769,7 +2849,8 @@ func _update_mud_zones(delta: float) -> void:
 					continue
 				if cell_rect.has_point(ball.global_position):
 					# Scorched Earth effect: slow and dot
-					ball.linear_velocity *= (1.0 - delta * 2.5)
+					if not ball.runtime_contact_mods.has("leaden_heart"):
+						ball.linear_velocity *= (1.0 - delta * 2.5)
 					ball.take_damage(4.0 * delta)
 	
 	for cell in expired:
@@ -3233,6 +3314,7 @@ func _begin_match() -> void:
 	state = State.FIGHTING
 	match_active = true
 	match_time = 0.0
+	match_lucky_coins = 0
 	current_gravity = initial_gravity
 	emperor_cleansing_timer = EMPEROR_CLEANSE_INTERVAL
 	emperor_warning_timer = 0.0
@@ -4148,6 +4230,8 @@ func _on_ball_died(dead_ball: Ball) -> void:
 		
 	# Find which side died
 	if dead_ball == player_active_ball:
+		if is_instance_valid(player_active_ball):
+			match_lucky_coins += player_active_ball._lucky_coins_collected
 		player_active_ball = null
 		player_roster_index += 1
 		if player_roster_index < pseudo_run_state.roster.size():
@@ -4173,16 +4257,18 @@ func _try_trigger_ball_kill_heal(dead_ball: Ball) -> void:
 			continue
 		if not ball.is_hostile_to_ball(dead_ball):
 			continue
-		if not ball.runtime_contact_mods.has("triumph_blood_goblet"):
-			continue
-		var heal_amount := maxf(0.0, ball.kill_heal_amount)
-		if heal_amount <= 0.0:
-			continue
-		ball.current_hp = minf(ball.max_hp, ball.current_hp + heal_amount)
-		ball._update_hp_display()
-		ball.hp_changed.emit(ball, ball.current_hp)
-		if ball.has_method("_spawn_contact_effect_pulse"):
-			ball.call("_spawn_contact_effect_pulse", Color(0.88, 0.16, 0.22, 0.94), ball.ball_radius * 1.6, 0.24)
+		if ball.runtime_contact_mods.has("triumph_blood_goblet"):
+			var heal_amount := maxf(0.0, ball.kill_heal_amount)
+			if heal_amount > 0.0:
+				ball.current_hp = minf(ball.max_hp, ball.current_hp + heal_amount)
+				ball._update_hp_display()
+				ball.hp_changed.emit(ball, ball.current_hp)
+				if ball.has_method("_spawn_contact_effect_pulse"):
+					ball.call("_spawn_contact_effect_pulse", Color(0.88, 0.16, 0.22, 0.94), ball.ball_radius * 1.6, 0.24)
+		
+		# Polished Lens: Refresh mirror shield on kill
+		if ball.runtime_contact_mods.has("polished_lens") and ball.has_method("refresh_mirror_shield"):
+			ball.refresh_mirror_shield()
 
 func _schedule_relay_spawn(team_id: int, index: int) -> void:
 	# Wait 1.2s before spawning next ball
@@ -4194,6 +4280,8 @@ func _schedule_relay_spawn(team_id: int, index: int) -> void:
 		player_active_ball = ball
 	else:
 		enemy_active_ball = ball
+	
+	_check_lucky_copper_bell_trigger()
 
 func _check_match_end() -> void:
 	# Check if both sides have exhausted their roster
@@ -4208,7 +4296,15 @@ func _check_match_end() -> void:
 		
 		# Display result
 		if winner_team == 0:
+			if is_instance_valid(player_active_ball):
+				match_lucky_coins += player_active_ball._lucky_coins_collected
+			
+			var lucky_gold := match_lucky_coins
 			result_label.text = "胜利！己方主将存活"
+			if lucky_gold > 0:
+				result_label.text += "\n幸运铜币转化：%d 金" % lucky_gold
+				pseudo_run_state.add_gold(lucky_gold)
+			
 			pseudo_run_state.add_trophy(1)
 			if pseudo_run_state.is_run_won():
 				_show_game_over(true)

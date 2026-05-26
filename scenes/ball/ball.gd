@@ -12,18 +12,21 @@ const DEATH_STATE_RECOVER: int = 3
 const JUSTICE_WAVE_SCRIPT_PATH: String = "res://scripts/justice_wave.gd"
 const RED_SAP_BLOODMARK_SCRIPT_PATH: String = "res://scripts/red_sap_bloodmark.gd"
 const RED_SAP_TRIANGLE_SIGIL_SCRIPT_PATH: String = "res://scripts/red_sap_triangle_sigil.gd"
-const CURSED_COPPER_COIN_SCRIPT_PATH: String = "res://scripts/cursed_copper_coin.gd"
 const CURSED_SLUDGE_POOL_SCRIPT_PATH: String = "res://scripts/cursed_sludge_pool.gd"
 const DARK_VORTEX_FIELD_SCRIPT_PATH: String = "res://scripts/dark_vortex_field.gd"
 const ECHO_SHELL_MISSILE_SCRIPT_PATH: String = "res://scripts/echo_shell_missile.gd"
 const HOLLOW_PEARL_FIELD_SCRIPT_PATH: String = "res://scripts/hollow_pearl_field.gd"
 const MARBLE_FIREWORK_PROJECTILE_SCRIPT_PATH: String = "res://scripts/marble_firework_projectile.gd"
 const TOXIC_SPORE_SCRIPT_PATH: String = "res://scripts/toxic_spore.gd"
-const IRON_CHESTNUT_SPIKE_SCRIPT_PATH: String = "res://scripts/iron_chestnut_spike.gd"
 const INKJET_NOZZLE_CLOUD_SCRIPT_PATH: String = "res://scripts/inkjet_nozzle_cloud.gd"
 const MERCURY_REMNANT_SCRIPT_PATH: String = "res://scripts/mercury_remnant.gd"
 const PLAGUE_MIASMA_SCRIPT_PATH: String = "res://scripts/plague_miasma.gd"
 const STAR_MAP_METEOR_SCRIPT_PATH: String = "res://scripts/star_map_meteor.gd"
+const SUN_EXPOSURE_AREA_SCRIPT_PATH: String = "res://scripts/sun_exposure_area.gd"
+const DELAYED_SUNBEAM_SCRIPT_PATH: String = "res://scripts/delayed_sunbeam.gd"
+const LUCKY_COPPER_COIN_SCRIPT_PATH: String = "res://scripts/lucky_copper_coin.gd"
+const GLASS_SHARD_SCRIPT_PATH: String = "res://scripts/glass_shard.gd"
+const WIND_GUST_SCRIPT_PATH: String = "res://scripts/wind_gust.gd"
 const DEATH_SCYTHE_TEXTURE_PATH: String = "res://assets/weapons/death/scythe.png"
 const DEATH_SCYTHE_TEXTURE_ROTATION_OFFSET: float = 2.06
 const DEATH_SCYTHE_REFERENCE_LENGTH: float = 644.0
@@ -93,6 +96,7 @@ var cooldown_per_hit_change: float = 0.0
 var hit_count: int = 0
 
 var current_hp: float
+var time_since_last_damage: float = 0.0
 var is_dead: bool = false
 var last_damage_source: Ball = null
 var root_timer: float = 0.0
@@ -138,9 +142,9 @@ var echo_shell_max_afterimages: int = 3
 var echo_shell_missile_damage: float = 1.8
 var vine_hook_pin_duration: float = 1.5
 var _vine_hook_bindings: Array[Dictionary] = []
-var iron_chestnut_spike_count: int = 8
-var iron_chestnut_spike_damage: float = 1.2
+var iron_chestnut_armor_gain: float = 10.0
 var _iron_chestnut_cooldown: float = 0.0
+var iron_chestnut_cooldown_max: float = 40.0
 var mercury_caster_silence_duration: float = 1.5
 var mercury_caster_zone_radius: float = 34.0
 var _mercury_caster_cooldown: float = 0.0
@@ -178,6 +182,8 @@ var snail_pendulum_slam_damage: float = 3.9
 var hollow_pearl_radius: float = 124.0
 var _hollow_pearl_cooldown: float = 0.0
 var _lucky_copper_bell_cooldown: float = 0.0
+var _lucky_coins_collected: int = 0
+var _lucky_coin_explosion_damage: float = 5.0
 var star_map_core_star_count: int = 0
 var star_map_core_trigger_count: int = 5
 var star_map_core_meteor_damage: float = 5.4
@@ -228,20 +234,31 @@ var burn_tick_interval: float = 0.5
 var burn_damage_per_tick: float = 0.6
 var burn_max_stacks: int = 3
 
-# Wolftrap Jaw properties
-var _wolftrap_jaw_targets_hit: Dictionary = {} # ball_instance_id -> bool
-
 # Sunstone Clasp properties
-var _sunstone_clasp_cooldown: float = 0.0
+# Sunstone Clasp properties
+var _sunstone_clasp_active_timer: float = 0.0
+var _sunstone_clasp_is_lit: bool = false
+var _sunstone_clasp_no_damage_timers: Dictionary = {} # inst_id -> float
+var _sunstone_clasp_check_timer: float = 0.0
+var sunstone_burn_damage: float = 1.5
+var sunstone_no_damage_threshold: float = 6.0
+var sunstone_exposure_duration: float = 3.0
+
+# Glass Comet Tail properties
+var _glass_comet_tail_cooldown: float = 0.0
+var glass_comet_tail_cooldown_max: float = 2.5
+var glass_comet_tail_shard_damage: float = 2.0
+var glass_comet_tail_speed_threshold: float = 400.0
 
 # Polished Lens properties
-var _polished_lens_timer: float = 0.0
-var polished_lens_window: float = 0.6
+var _mirror_shield_layers: int = 0
+var mirror_shield_reflect_damage: float = 10.0
 
 # Pocket Bellows properties
-var pocket_bellows_max_stacks: int = 3
-var pocket_bellows_damage_per_stack: float = 2.0
-var _pocket_bellows_stacks: int = 0
+var _pocket_bellows_cooldown: float = 0.0
+var pocket_bellows_cooldown_max: float = 4.0
+var pocket_bellows_push_force: float = 1200.0
+var pocket_bellows_wind_width: float = 100.0
 
 # Biscuit Charm properties
 var _biscuit_charm_wall_hits: int = 0
@@ -249,7 +266,7 @@ var kill_heal_amount: float = 24.0
 
 # Raven Quill properties
 var raven_quill_threshold: float = 0.35 # 35% HP
-var raven_quill_bonus: float = 6.0
+var raven_quill_bonus: float = 5.0
 
 # Pocket Orbit properties
 var _pocket_orbit_count: int = 0
@@ -496,6 +513,11 @@ var _parry_flash_pos: Vector2 = Vector2.ZERO
 @onready var collision_shape: CollisionShape2D = $CollisionShape2D
 @onready var name_label: Label = $NameLabel
 
+func apply_external_impulse(impulse: Vector2) -> void:
+	if runtime_contact_mods.has("leaden_heart"):
+		return
+	apply_central_impulse(impulse)
+
 func _ready() -> void:
 	var ball_mat := PhysicsMaterial.new()
 	ball_mat.bounce = 1.0
@@ -505,6 +527,7 @@ func _ready() -> void:
 	physics_material_override = ball_mat
 	
 	current_hp = max_hp
+	time_since_last_damage = 0.0
 	lock_rotation = true # 锁定球体自身旋转，防止物理碰撞导致球体乱转
 	if not is_in_group("balls"):
 		add_to_group("balls")
@@ -541,7 +564,7 @@ func _refresh_contact_monitor() -> void:
 		body_entered.connect(_on_ball_body_entered)
 
 func apply_forced_freeze(duration: float, release_impulse: Vector2 = Vector2.ZERO) -> void:
-	if duration <= 0.0:
+	if duration <= 0.0 or runtime_contact_mods.has("leaden_heart"):
 		return
 	forced_freeze_timer = maxf(forced_freeze_timer, duration)
 	forced_freeze_release_impulse = release_impulse
@@ -730,14 +753,6 @@ func _on_builtin_collision_event(payload: Dictionary) -> void:
 	
 	# Environment collision modifiers
 	if is_env_collision:
-		if runtime_contact_mods.has("polished_lens"):
-			_polished_lens_timer = polished_lens_window
-			_spawn_contact_effect_pulse(Color(1.0, 1.0, 1.0, 0.4), ball_radius * 1.2, 0.15)
-			
-		if runtime_contact_mods.has("pocket_bellows"):
-			_pocket_bellows_stacks = mini(_pocket_bellows_stacks + 1, pocket_bellows_max_stacks)
-			queue_redraw()
-			
 		if runtime_contact_mods.has("biscuit_charm"):
 			_biscuit_charm_wall_hits += 1
 			if _biscuit_charm_wall_hits >= 4:
@@ -802,9 +817,6 @@ func _handle_global_collision_event(payload: Dictionary) -> void:
 		source_ball.apply_runtime_mod_silence(blue_salt_shell_silence_duration)
 		_spawn_contact_effect_pulse(Color(0.44, 0.76, 1.0, 0.92), ball_radius * 1.45, 0.28)
 		source_ball._spawn_contact_effect_pulse(Color(0.24, 0.58, 1.0, 0.90), source_ball.ball_radius * 1.35, 0.28)
-	if runtime_contact_mods.has("iron_chestnut") and target_ball == self and source_ball != null and is_hostile and _iron_chestnut_cooldown <= 0.0:
-		_trigger_iron_chestnut_burst()
-		_iron_chestnut_cooldown = 0.8
 	if not runtime_contact_mods.has("spark_patch"):
 		pass
 	else:
@@ -925,12 +937,7 @@ func _handle_arena_fixture_collision(body: StaticBody2D, contact_pos: Vector2 = 
 func set_runtime_contact_mods(mod_ids: Array[String]) -> void:
 	runtime_contact_mods = mod_ids.duplicate()
 	if runtime_contact_mods.has("leaden_heart"):
-		var item_def := ItemCatalog.get_item("leaden_heart")
-		var stats: Dictionary = item_def.get("stats", {})
-		ball_radius *= float(stats.get("radius_scale", 1.18))
-		mass *= float(stats.get("mass_scale", 1.25))
-		max_speed *= float(stats.get("speed_scale", 0.92))
-		min_speed = minf(min_speed, max_speed)
+		armor += 10.0
 		_update_visuals()
 	if runtime_contact_mods.has("spring_horseshoe"):
 		_spring_horseshoe_timer = 0.0
@@ -976,6 +983,7 @@ func set_runtime_contact_mods(mod_ids: Array[String]) -> void:
 		_hollow_pearl_cooldown = 0.0
 	if runtime_contact_mods.has("lucky_copper_bell"):
 		_lucky_copper_bell_cooldown = 0.0
+		_lucky_coins_collected = 0
 	if runtime_contact_mods.has("star_map_core"):
 		star_map_core_star_count = 0
 		_star_map_core_cooldown = 0.0
@@ -1002,16 +1010,18 @@ func set_runtime_contact_mods(mod_ids: Array[String]) -> void:
 		_molasses_bomb_triggered = true
 		call_deferred("_trigger_molasses_bomb")
 	
-	if runtime_contact_mods.has("wolftrap_jaw"):
-		_wolftrap_jaw_targets_hit.clear()
 	if runtime_contact_mods.has("polished_lens"):
-		_polished_lens_timer = 0.0
+		var item_def := ItemCatalog.get_item("polished_lens")
+		if not item_def.is_empty() and item_def.has("stats"):
+			_mirror_shield_layers = int(item_def["stats"].get("shield_layers", 1))
 	if runtime_contact_mods.has("pocket_bellows"):
-		_pocket_bellows_stacks = 0
+		_pocket_bellows_cooldown = 0.0
 	if runtime_contact_mods.has("biscuit_charm"):
 		_biscuit_charm_wall_hits = 0
 	if runtime_contact_mods.has("sunstone_clasp"):
-		_sunstone_clasp_cooldown = 0.0
+		_sunstone_clasp_active_timer = 0.0
+		_sunstone_clasp_is_lit = false
+		_sunstone_clasp_no_damage_timers.clear()
 	
 	_sync_item_stats()
 
@@ -1028,8 +1038,7 @@ func _sync_item_stats() -> void:
 				spring_horseshoe_repulsion_force = float(stats.get("repulsion_force", 600.0))
 				spring_horseshoe_trigger_radius = float(stats.get("trigger_radius", 80.0))
 			"leaden_heart":
-				leaden_heart_reflect_damage = float(stats.get("reflect_damage", leaden_heart_reflect_damage))
-				# Note: radius/mass/speed scales are applied once in set_runtime_contact_mods
+				pass # Armor is applied once in set_runtime_contact_mods
 			"buzzing_gyro":
 				buzzing_gyro_vortex_radius = float(stats.get("vortex_radius", buzzing_gyro_vortex_radius))
 			"red_sap_ring":
@@ -1037,13 +1046,14 @@ func _sync_item_stats() -> void:
 			"blue_salt_shell":
 				blue_salt_shell_silence_duration = float(stats.get("silence_duration", blue_salt_shell_silence_duration))
 			"polished_lens":
-				polished_lens_window = float(stats.get("window_duration", polished_lens_window))
+				mirror_shield_reflect_damage = float(stats.get("reflect_damage", 10.0))
 			"iron_chestnut":
-				iron_chestnut_spike_count = int(stats.get("spike_count", iron_chestnut_spike_count))
-				iron_chestnut_spike_damage = float(stats.get("spike_damage", iron_chestnut_spike_damage))
+				iron_chestnut_armor_gain = float(stats.get("armor_gain", 10.0))
+				iron_chestnut_cooldown_max = float(stats.get("cooldown", 40.0))
 			"pocket_bellows":
-				pocket_bellows_max_stacks = int(stats.get("max_stacks", pocket_bellows_max_stacks))
-				pocket_bellows_damage_per_stack = float(stats.get("damage_per_stack", pocket_bellows_damage_per_stack))
+				pocket_bellows_cooldown_max = float(stats.get("cooldown", 4.0))
+				pocket_bellows_push_force = float(stats.get("push_force", 1200.0))
+				pocket_bellows_wind_width = float(stats.get("wind_width", 100.0))
 			"magnet_button":
 				magnet_button_damage = float(stats.get("damage", magnet_button_damage))
 			"crescent_cutter":
@@ -1059,6 +1069,10 @@ func _sync_item_stats() -> void:
 			"mercury_caster":
 				mercury_caster_silence_duration = float(stats.get("silence_duration", mercury_caster_silence_duration))
 				mercury_caster_zone_radius = float(stats.get("zone_radius", mercury_caster_zone_radius))
+			"sunstone_clasp":
+				sunstone_burn_damage = float(stats.get("burn_damage", 1.5))
+				sunstone_no_damage_threshold = float(stats.get("no_damage_threshold", 6.0))
+				sunstone_exposure_duration = float(stats.get("exposure_duration", 3.0))
 			"spark_patch":
 				spark_patch_trigger_charge = int(stats.get("trigger_charge", spark_patch_trigger_charge))
 				spark_patch_bolt_damage = float(stats.get("bolt_damage", spark_patch_bolt_damage))
@@ -1087,8 +1101,9 @@ func _sync_item_stats() -> void:
 				molasses_bomb_puddle_radius = float(stats.get("puddle_radius", 60.0))
 				molasses_bomb_slow_multiplier = float(stats.get("slow_multiplier", 0.7))
 			"glass_comet_tail":
-				# speed_multiplier is checked dynamically in get_contact_damage
-				pass
+				glass_comet_tail_cooldown_max = float(stats.get("cooldown", 2.5))
+				glass_comet_tail_shard_damage = float(stats.get("shard_damage", 2.0))
+				glass_comet_tail_speed_threshold = float(stats.get("speed_threshold", 400.0))
 			"bee_needle_box":
 				bee_needle_box_trigger_hits = int(stats.get("trigger_hits", bee_needle_box_trigger_hits))
 				bee_needle_box_needle_count = int(stats.get("needle_count", bee_needle_box_needle_count))
@@ -1111,6 +1126,8 @@ func _sync_item_stats() -> void:
 				magnet_storm_crown_split_damage = float(stats.get("split_damage", magnet_storm_crown_split_damage))
 			"hollow_pearl":
 				hollow_pearl_radius = float(stats.get("radius", hollow_pearl_radius))
+			"lucky_copper_bell":
+				_lucky_coin_explosion_damage = float(stats.get("coin_explosion_damage", 5.0))
 			"star_map_core":
 				star_map_core_trigger_count = int(stats.get("trigger_count", star_map_core_trigger_count))
 				star_map_core_meteor_damage = float(stats.get("meteor_damage", star_map_core_meteor_damage))
@@ -1154,69 +1171,31 @@ func _handle_runtime_contact_mods(payload: Dictionary) -> void:
 	if runtime_contact_mods.has("hollow_pearl") and is_env_collision and _hollow_pearl_cooldown <= 0.0:
 		_spawn_hollow_pearl_field()
 		_hollow_pearl_cooldown = 1.2
+	
+	if runtime_contact_mods.has("glass_comet_tail") and is_env_collision and _glass_comet_tail_cooldown <= 0.0:
+		var speed := linear_velocity.length()
+		if speed >= glass_comet_tail_speed_threshold:
+			_glass_comet_tail_cooldown = glass_comet_tail_cooldown_max
+			_spawn_glass_shards(linear_velocity.normalized())
+	
+	if runtime_contact_mods.has("pocket_bellows") and is_env_collision and _pocket_bellows_cooldown <= 0.0:
+		_pocket_bellows_cooldown = pocket_bellows_cooldown_max
+		_spawn_wind_gust(linear_velocity.normalized())
+			
 	if runtime_contact_mods.has("cedar_sachet") and collision_type.begins_with("ball_") and _cedar_sachet_cooldown <= 0.0:
 		_spawn_plague_miasma()
 		_cedar_sachet_cooldown = 1.5
-	if runtime_contact_mods.has("lucky_copper_bell") and collision_type.begins_with("ball_") and _lucky_copper_bell_cooldown <= 0.0:
-		_spawn_cursed_copper_coin()
-		_lucky_copper_bell_cooldown = 0.5
 	if runtime_contact_mods.has("echo_shell") and collision_type == "ball_ball" and target_ball != null and is_hostile and not echo_shell_afterimages.is_empty():
 		_fire_echo_shell_barrage(target_ball)
 	if runtime_contact_mods.has("vine_hook") and collision_type == "ball_ball" and target_ball != null and is_hostile:
 		_trigger_vine_hook(target_ball)
-	if runtime_contact_mods.has("leaden_heart") and collision_type == "ball_ball" and target_ball != null and is_hostile and float(payload.get("relative_speed", 0.0)) >= 140.0 and _leaden_heart_reflect_cooldown <= 0.0:
-		target_ball.take_damage(leaden_heart_reflect_damage, self, false, true)
-		var reflect_dir := (target_ball.global_position - global_position).normalized()
-		if reflect_dir.length_squared() <= 0.001:
-			reflect_dir = Vector2.RIGHT.rotated(randf() * TAU)
-		target_ball.apply_central_impulse(reflect_dir * 280.0)
-		_leaden_heart_reflect_cooldown = 0.35
-		_spawn_contact_effect_pulse(Color(0.86, 0.88, 0.96, 0.92), ball_radius * 1.35)
+	if runtime_contact_mods.has("leaden_heart"):
+		pass
 		
 	# New Hero Mod Logic
 	if collision_type == "ball_ball" and target_ball != null and is_hostile:
 		var relative_speed := float(payload.get("relative_speed", 0.0))
 		
-		if runtime_contact_mods.has("wolftrap_jaw"):
-			var target_id := target_ball.get_instance_id()
-			if not _wolftrap_jaw_targets_hit.has(target_id):
-				_wolftrap_jaw_targets_hit[target_id] = true
-				target_ball.apply_slow(0.5, 1.5)
-				target_ball.apply_gutted(1, 3.0, 0.2, 0.1, 3)
-				_spawn_contact_effect_pulse(Color(0.6, 0.2, 0.1, 0.8), ball_radius * 1.4, 0.3)
-			elif target_ball.gutted_timer > 0.0:
-				target_ball.apply_root(0.5)
-				_spawn_contact_effect_pulse(Color(0.8, 0.1, 0.1, 0.9), ball_radius * 1.2, 0.2)
-
-		if runtime_contact_mods.has("sunstone_clasp") and relative_speed >= 350.0:
-			if target_ball._burn_timer > 0.0:
-				# Spark explosion
-				target_ball.take_damage(5.0, self, false, true)
-				_spawn_world_effect_pulse(target_ball.global_position, Color(1.0, 0.8, 0.2, 0.9), 80.0, 0.25)
-			else:
-				target_ball.apply_burn(3.0, 1)
-
-		if runtime_contact_mods.has("polished_lens") and _polished_lens_timer > 0.0:
-			# Bonus damage as a proxy for crit
-			target_ball.take_damage(4.0, self, false, true)
-			_polished_lens_timer = 0.0
-			_spawn_contact_effect_pulse(Color(1.0, 1.0, 1.0, 0.7), ball_radius * 1.6, 0.2)
-
-		if runtime_contact_mods.has("pocket_bellows") and _pocket_bellows_stacks > 0:
-			target_ball.take_damage(pocket_bellows_damage_per_stack * _pocket_bellows_stacks, self, false, true)
-			_pocket_bellows_stacks = 0
-			_spawn_contact_effect_pulse(Color(1.0, 0.5, 0.2, 0.8), ball_radius * 1.4, 0.25)
-
-		if runtime_contact_mods.has("glass_comet_tail"):
-			var speed := linear_velocity.length()
-			if speed > 500.0:
-				target_ball.take_damage(speed * 0.01, self, false, true)
-				_spawn_contact_effect_pulse(Color(0.7, 0.9, 1.0, 0.6), ball_radius * 1.3, 0.15)
-
-		if runtime_contact_mods.has("raven_quill"):
-			if target_ball.current_hp / target_ball.max_hp <= raven_quill_threshold:
-				target_ball.take_damage(raven_quill_bonus, self, false, true)
-				_spawn_contact_effect_pulse(Color(0.2, 0.1, 0.3, 0.9), ball_radius * 1.2, 0.2)
 	if runtime_contact_mods.has("bone_sparkplug") and collision_type == "ball_fixture" and _bone_sparkplug_cooldown <= 0.0:
 		_trigger_bone_sparkplug_pulse()
 		_bone_sparkplug_cooldown = 0.65
@@ -1239,7 +1218,7 @@ func _fire_magnet_button(primary_target: Ball = null) -> void:
 		var pull_dir := (global_position - target.global_position).normalized()
 		if pull_dir.length_squared() <= 0.001:
 			pull_dir = Vector2.RIGHT.rotated(randf() * TAU)
-		target.apply_central_impulse(pull_dir * 120.0)
+		target.apply_external_impulse(pull_dir * 120.0)
 	_spawn_contact_effect_pulse(Color(0.82, 0.66, 1.0, 0.82), ball_radius * 1.18)
 	target._spawn_contact_effect_pulse(Color(0.72, 0.62, 1.0, 0.86), target.ball_radius * 1.2)
 
@@ -1350,13 +1329,52 @@ func _trigger_red_sap_triangle_sigil(world_points: Array[Vector2]) -> void:
 	_flash_hit()
 	_spawn_contact_effect_pulse(Color(0.90, 0.16, 0.22, 0.92), 120.0, 0.28)
 
-func _spawn_cursed_copper_coin() -> void:
+func add_lucky_coin() -> void:
+	_lucky_coins_collected += 1
+
+func _spawn_wind_gust(direction: Vector2) -> void:
+	if not is_instance_valid(get_parent()):
+		return
+	
+	var gust = Area2D.new()
+	gust.set_script(load(WIND_GUST_SCRIPT_PATH))
+	gust.set("source_ball", self)
+	gust.set("direction", direction)
+	gust.set("push_force", pocket_bellows_push_force)
+	gust.set("width", pocket_bellows_wind_width)
+	gust.global_position = global_position + direction * ball_radius
+	get_parent().add_child.call_deferred(gust)
+	
+	# Visual effect on the ball
+	_spawn_contact_effect_pulse(Color(0.9, 0.9, 1.0, 0.6), ball_radius * 1.5, 0.25)
+
+func _spawn_glass_shards(direction: Vector2) -> void:
+	if not is_instance_valid(get_parent()):
+		return
+		
+	# Spawn 3 shards in a spread
+	var angles = [-0.2, 0.0, 0.2] # Small spread in radians
+	for angle_offset in angles:
+		var shard = Area2D.new()
+		shard.set_script(load(GLASS_SHARD_SCRIPT_PATH))
+		shard.set("source_ball", self)
+		shard.set("direction", direction.rotated(angle_offset))
+		shard.set("damage", glass_comet_tail_shard_damage)
+		shard.global_position = global_position + direction * ball_radius
+		get_parent().add_child.call_deferred(shard)
+	
+	# Visual effect
+	_spawn_contact_effect_pulse(Color(0.8, 0.9, 1.0, 0.7), ball_radius * 1.5, 0.2)
+
+func _spawn_lucky_copper_coin() -> void:
 	var coin := Area2D.new()
-	coin.set_script(load(CURSED_COPPER_COIN_SCRIPT_PATH))
-	coin.global_position = global_position
-	coin.source_ball = self
+	coin.set_script(load(LUCKY_COPPER_COIN_SCRIPT_PATH))
+	coin.set("source_ball", self)
+	coin.set("explosion_damage", _lucky_coin_explosion_damage)
+	# Center of arena
+	coin.global_position = Vector2.ZERO
 	get_parent().add_child.call_deferred(coin)
-	_spawn_contact_effect_pulse(Color(0.48, 0.38, 0.16, 0.82), ball_radius * 1.05, 0.18)
+	_spawn_contact_effect_pulse(Color(1.0, 0.84, 0.0, 0.82), ball_radius * 1.5, 0.3)
 
 func _trigger_snail_pendulum_slam() -> void:
 	var target := _find_nearest_enemy()
@@ -1381,7 +1399,7 @@ func _trigger_snail_pendulum_slam() -> void:
 		var dir := (other.global_position - global_position).normalized()
 		if dir.length_squared() <= 0.001:
 			dir = Vector2.RIGHT.rotated(randf() * TAU)
-		other.apply_central_impulse(dir * (320.0 + 420.0 * strength))
+		other.apply_external_impulse(dir * (320.0 + 420.0 * strength))
 	_spawn_contact_effect_pulse(Color(0.76, 0.80, 0.84, 0.92), snail_pendulum_slam_radius, 0.34)
 	snail_pendulum_ready = false
 	snail_pendulum_idle_time = 0.0
@@ -1541,25 +1559,6 @@ func _trigger_spark_patch_storm() -> void:
 		_flash_hit()
 		queue_redraw()
 
-func _trigger_iron_chestnut_burst() -> void:
-	for i in range(iron_chestnut_spike_count):
-		var angle := TAU * float(i) / float(maxi(1, iron_chestnut_spike_count)) + randf_range(-0.10, 0.10)
-		_spawn_iron_chestnut_spike(Vector2.RIGHT.rotated(angle))
-	_spawn_contact_effect_pulse(Color(0.52, 0.40, 0.30, 0.92), ball_radius * 1.6, 0.24)
-	_flash_hit()
-
-func _spawn_iron_chestnut_spike(direction: Vector2) -> void:
-	var resolved_direction := direction
-	if resolved_direction.length_squared() <= 0.001:
-		resolved_direction = Vector2.RIGHT.rotated(randf() * TAU)
-	var spike := Area2D.new()
-	spike.set_script(load(IRON_CHESTNUT_SPIKE_SCRIPT_PATH))
-	spike.global_position = global_position + resolved_direction.normalized() * (ball_radius + 8.0)
-	spike.source_ball = self
-	spike.damage = iron_chestnut_spike_damage
-	spike.set_launch_direction(resolved_direction)
-	get_parent().add_child.call_deferred(spike)
-
 func _spawn_mercury_remnant() -> void:
 	var remnant := Node2D.new()
 	remnant.set_script(load(MERCURY_REMNANT_SCRIPT_PATH))
@@ -1623,7 +1622,7 @@ func _trigger_magnet_storm_crown_strike(primary_target: Ball) -> void:
 		var pull_dir := (global_position - primary_target.global_position).normalized()
 		if pull_dir.length_squared() <= 0.001:
 			pull_dir = Vector2.RIGHT.rotated(randf() * TAU)
-		primary_target.apply_central_impulse(pull_dir * 180.0)
+		primary_target.apply_external_impulse(pull_dir * 180.0)
 	var split_targets: Array[Ball] = []
 	for other in _get_living_enemy_balls():
 		if other == primary_target:
@@ -1650,7 +1649,7 @@ func _trigger_magnet_storm_crown_strike(primary_target: Ball) -> void:
 			var branch_dir := (primary_target.global_position - branch_target.global_position).normalized()
 			if branch_dir.length_squared() <= 0.001:
 				branch_dir = Vector2.RIGHT.rotated(randf() * TAU)
-			branch_target.apply_central_impulse(branch_dir * 120.0)
+			branch_target.apply_external_impulse(branch_dir * 120.0)
 		branch_target._spawn_world_effect_pulse(branch_target.global_position, Color(0.76, 0.90, 1.0, 0.90), branch_target.ball_radius * 1.35, 0.18)
 	primary_target._spawn_world_effect_pulse(primary_target.global_position, Color(0.86, 0.96, 1.0, 0.94), primary_target.ball_radius * 1.45, 0.22)
 	_spawn_world_effect_pulse(global_position, Color(0.72, 0.86, 1.0, 0.92), ball_radius * 1.45, 0.20)
@@ -1701,7 +1700,7 @@ func _stop_grab() -> void:
 		grabbed_victim._clear_vampire_grab_state()
 		# Launch victim in a random direction
 		var launch_dir = Vector2.RIGHT.rotated(randf() * TAU)
-		grabbed_victim.apply_central_impulse(launch_dir * 600.0)
+		grabbed_victim.apply_external_impulse(launch_dir * 600.0)
 		grabbed_victim = null
 	grab_cooldown = grab_cooldown_max
 
@@ -1740,6 +1739,7 @@ func _cancel_melee_attacks_for_vampire_grab() -> void:
 func _physics_process(delta: float) -> void:
 	if is_dead:
 		return
+	time_since_last_damage += delta
 	_tick_collision_event_cooldowns(delta)
 		
 	# Mutation Timers
@@ -1796,8 +1796,6 @@ func _physics_process(delta: float) -> void:
 		slow_timer = maxf(0.0, slow_timer - delta)
 		if slow_timer <= 0.0:
 			slow_multiplier = 1.0
-	if _polished_lens_timer > 0.0:
-		_polished_lens_timer = maxf(0.0, _polished_lens_timer - delta)
 	if runtime_contact_mods.has("snail_pendulum") and not snail_pendulum_ready:
 		snail_pendulum_idle_time += delta
 		if snail_pendulum_idle_time >= snail_pendulum_charge_time:
@@ -1813,6 +1811,10 @@ func _physics_process(delta: float) -> void:
 		_mercury_caster_cooldown = maxf(0.0, _mercury_caster_cooldown - delta)
 	if _burn_timer > 0.0:
 		_update_burn(delta)
+	if _glass_comet_tail_cooldown > 0.0:
+		_glass_comet_tail_cooldown = maxf(0.0, _glass_comet_tail_cooldown - delta)
+	if _pocket_bellows_cooldown > 0.0:
+		_pocket_bellows_cooldown = maxf(0.0, _pocket_bellows_cooldown - delta)
 	if _pocket_orbit_timer > 0.0:
 		_pocket_orbit_timer -= delta
 		if _pocket_orbit_timer <= 0.0:
@@ -1891,6 +1893,33 @@ func _physics_process(delta: float) -> void:
 	# Spring Horseshoe proximity check
 	if runtime_contact_mods.has("spring_horseshoe") and _spring_horseshoe_timer <= 0.0 and not is_dead:
 		_check_spring_horseshoe_proximity()
+
+	# Sunstone Clasp logic
+	if runtime_contact_mods.has("sunstone_clasp") and not is_dead:
+		_sunstone_clasp_active_timer += delta
+		if _sunstone_clasp_active_timer >= 10.0 and not _sunstone_clasp_is_lit:
+			_sunstone_clasp_is_lit = true
+			_spawn_contact_effect_pulse(Color(1.0, 0.9, 0.4, 1.0), ball_radius * 1.8, 0.5)
+			
+		if _sunstone_clasp_is_lit:
+			_sunstone_clasp_check_timer -= delta
+			if _sunstone_clasp_check_timer <= 0.0:
+				_sunstone_clasp_check_timer = 0.1 # 每秒检测 10 次即可，无需每帧检测
+				var enemies = _get_living_enemy_balls()
+				for enemy in enemies:
+					var eid = enemy.get_instance_id()
+					if not _sunstone_clasp_no_damage_timers.has(eid):
+						_sunstone_clasp_no_damage_timers[eid] = 0.0
+					
+					# 累加无伤时间（因为检测频率降低，这里需要加上检测间隔）
+					if enemy.time_since_last_damage > 0.1:
+						_sunstone_clasp_no_damage_timers[eid] += 0.1
+					else:
+						_sunstone_clasp_no_damage_timers[eid] = 0.0
+						
+					if _sunstone_clasp_no_damage_timers[eid] >= sunstone_no_damage_threshold:
+						_sunstone_clasp_no_damage_timers[eid] = 0.0
+						_trigger_sunstone_beam(enemy)
 
 	var is_force_frozen := _update_forced_freeze(delta)
 	if is_force_frozen and not (is_hermit_type and _hermit_gaze_freeze_timer > 0.0):
@@ -2862,6 +2891,10 @@ func _spawn_justice_wave_at_angle(angle: float) -> void:
 	wave.source_ball = self
 	get_parent().add_child.call_deferred(wave)
 
+func apply_bleed(stacks: int) -> void:
+	# Standard bleed: 3 seconds, 0.5 base damage/s, 0.2 speed-based damage/s
+	apply_gutted(stacks, 3.0, 0.5, 0.2, 5)
+
 func apply_gutted(stacks: int, duration: float, base_bleed: float, speed_bleed: float, max_stacks: int) -> void:
 	if is_dead or stacks <= 0:
 		return
@@ -3695,15 +3728,8 @@ func _draw() -> void:
 		if missing_ratio > 0.0:
 			draw_arc(Vector2.ZERO, ball_radius + 12.0, -PI * 0.5, -PI * 0.5 + TAU * missing_ratio, 30, Color(0.90, 0.92, 0.96, 0.82), 4.0, true)
 	
-	if runtime_contact_mods.has("pocket_bellows") and _pocket_bellows_stacks > 0:
-		for i in range(_pocket_bellows_stacks):
-			var angle := -PI * 0.5 + TAU * float(i) / float(pocket_bellows_max_stacks)
-			var flame_pos := Vector2.RIGHT.rotated(angle) * (ball_radius + 10.0)
-			draw_circle(flame_pos, 4.0, Color(1.0, 0.4, 0.1, 0.9))
-			
-	if _polished_lens_timer > 0.0:
-		var lens_ratio: float = _polished_lens_timer / polished_lens_window
-		draw_arc(Vector2.ZERO, ball_radius + 8.0, 0.0, TAU * lens_ratio, 24, Color(1.0, 1.0, 1.0, 0.6), 2.0, true)
+	if _mirror_shield_layers > 0:
+		_draw_mirror_shield()
 
 	if armor > 0.0:
 		var armor_ratio := clampf(armor / maxi(1.0, berserkers_armor_amount), 0.0, 1.0)
@@ -4015,6 +4041,27 @@ func _draw_weapon(angle: float) -> void:
 			_draw_greatsword(angle)
 		"flail":
 			_draw_flail(angle)
+
+func _draw_mirror_shield() -> void:
+	var shield_color := Color(0.8, 1.0, 1.0, 0.25)
+	var ring_color := Color(1.0, 1.0, 1.0, 0.6)
+	var pulse := sin(Time.get_ticks_msec() * 0.006) * 0.5 + 0.5
+	
+	# Semi-transparent glass circle
+	draw_circle(Vector2.ZERO, ball_radius * 1.3, shield_color)
+	# Pulsing outer ring
+	draw_arc(Vector2.ZERO, ball_radius * 1.3, 0.0, TAU, 48, ring_color, 1.5 + pulse * 1.5, true)
+	
+	# Shine effects
+	for i in range(2):
+		var shine_alpha := (0.3 + pulse * 0.2)
+		var angle := PI * 0.25
+		var length := ball_radius * 1.8
+		var offset := -10.0 + i * 20.0
+		var start_p := Vector2.RIGHT.rotated(angle + PI) * length * 0.5 + Vector2.UP.rotated(angle + PI) * offset
+		var end_p := Vector2.RIGHT.rotated(angle) * length * 0.5 + Vector2.UP.rotated(angle) * offset
+		# Draw shine
+		draw_line(start_p * 0.6, end_p * 0.6, Color(1.0, 1.0, 1.0, shine_alpha), 3.0)
 
 func _draw_sword(angle: float) -> void:
 	var tip_pos = _get_weapon_direction(angle)
@@ -4371,7 +4418,7 @@ func _check_weapon_hits(delta: float) -> void:
 				_apply_scaling_on_hit()
 				if weapon_knockback > 0.0 and not (other.get("is_chariot_type") and other.get("is_dashing")):
 					var direction = (other.global_position - global_position).normalized()
-					other.apply_central_impulse(direction * weapon_knockback)
+					other.apply_external_impulse(direction * weapon_knockback)
 				_do_hitstop()
 				break
 	for spawnling in _get_enemy_empress_spawnlings():
@@ -4563,6 +4610,16 @@ func take_damage(amount: float, _from_ball: Ball = null, bypass_armor: bool = fa
 	if _from_ball != null and is_ally_with_ball(_from_ball):
 		return false
 		
+	# Mirror Shield logic: Immunize direct skill damage
+	if _mirror_shield_layers > 0 and not bypass_armor and not is_item_damage and is_instance_valid(_from_ball) and amount >= 1.0:
+		_mirror_shield_layers -= 1
+		# Reflect damage back to the attacker
+		_from_ball.take_damage(mirror_shield_reflect_damage, self, false, true)
+		# Visual effect: shield pop
+		_spawn_world_effect_pulse(global_position, Color(0.8, 1.0, 1.0, 0.9), ball_radius * 1.6, 0.35)
+		queue_redraw()
+		return false # Damage immunized
+		
 	# Phase Shift mutation: Invincible after wall bounce
 	if _phase_shift_timer > 0.0:
 		return false
@@ -4610,11 +4667,30 @@ func take_damage(amount: float, _from_ball: Ball = null, bypass_armor: bool = fa
 	if is_instance_valid(_from_ball) and _from_ball != self and not is_ally_with_ball(_from_ball):
 		last_damage_source = _from_ball
 		
+	# Raven Quill redo: extra damage on low HP
+	if not bypass_armor and current_hp / max_hp <= 0.35:
+		var enemies = _get_living_enemy_balls()
+		for enemy in enemies:
+			if enemy.runtime_contact_mods.has("raven_quill"):
+				final_amount += enemy.raven_quill_bonus
+				# Visual effect
+				_spawn_contact_effect_pulse(Color(0.2, 0.1, 0.3, 0.9), ball_radius * 1.2, 0.2)
+				break
+		
 	current_hp = max(0.0, current_hp - final_amount)
+	time_since_last_damage = 0.0
 	
 	# Beetle Bulwark shockwave on damage
 	if runtime_contact_mods.has("beetle_bulwark") and final_amount > 0.0:
 		_trigger_beetle_bulwark_shockwave()
+		
+	# Iron Chestnut redo: gain armor on damage
+	if runtime_contact_mods.has("iron_chestnut") and final_amount > 0.0 and _iron_chestnut_cooldown <= 0.0:
+		armor += iron_chestnut_armor_gain
+		_iron_chestnut_cooldown = iron_chestnut_cooldown_max
+		# Visual effect for armor gain
+		_spawn_world_effect_pulse(global_position, Color(0.6, 0.6, 0.6, 0.9), ball_radius * 1.8, 0.4)
+		queue_redraw()
 		
 	# Check for Berserker's Armor trigger
 	if has_berserkers_armor and not berserkers_armor_triggered and current_hp > 0.0:
@@ -4640,6 +4716,7 @@ func _take_silent_damage(amount: float) -> void:
 	if is_dead or amount <= 0.0:
 		return
 	current_hp = maxf(0.0, current_hp - amount)
+	time_since_last_damage = 0.0
 	
 	# Check for Berserker's Armor trigger
 	if has_berserkers_armor and not berserkers_armor_triggered and current_hp > 0.0:
@@ -4656,8 +4733,10 @@ func _take_silent_damage(amount: float) -> void:
 		die()
 
 func apply_slow(multiplier: float, duration: float) -> void:
+	if duration <= 0.0 or runtime_contact_mods.has("leaden_heart"):
+		return
 	var resolved_multiplier := clampf(multiplier, 0.15, 1.0)
-	if duration <= 0.0 or resolved_multiplier >= 1.0:
+	if resolved_multiplier >= 1.0:
 		return
 	slow_multiplier = minf(slow_multiplier, resolved_multiplier)
 	slow_timer = maxf(slow_timer, duration)
@@ -4724,7 +4803,7 @@ func _trigger_furnace_explosion(target: Ball) -> void:
 			var push_dir = (other.global_position - target.global_position).normalized()
 			if push_dir.length_squared() <= 0.001:
 				push_dir = Vector2.RIGHT.rotated(randf() * TAU)
-			other.apply_central_impulse(push_dir * 1200.0 * ratio)
+			other.apply_external_impulse(push_dir * 1200.0 * ratio)
 
 func apply_runtime_mod_silence(duration: float) -> void:
 	if duration <= 0.0:
@@ -4827,8 +4906,8 @@ func _trigger_spring_horseshoe_repulsion(target: Ball) -> void:
 		
 	# Apply strong impulses to both balls
 	var force := spring_horseshoe_repulsion_force
-	apply_central_impulse(-dir * force)
-	target.apply_central_impulse(dir * force)
+	apply_external_impulse(-dir * force)
+	target.apply_external_impulse(dir * force)
 	
 	# Visual effect
 	_spawn_contact_effect_pulse(Color(0.6, 0.9, 0.4, 0.8), spring_horseshoe_trigger_radius * 1.5, 0.3)
@@ -4892,6 +4971,8 @@ func _tick_collision_event_cooldowns(delta: float) -> void:
 		_collision_event_cooldowns.erase(cooldown_key)
 
 func apply_root(duration: float) -> void:
+	if duration <= 0.0 or runtime_contact_mods.has("leaden_heart"):
+		return
 	root_timer = maxf(root_timer, duration)
 	if is_chariot_type:
 		is_dashing = false
@@ -4948,6 +5029,24 @@ func _trigger_beetle_bulwark_shockwave() -> void:
 			# Visual pop
 			_spawn_world_effect_pulse(proj.global_position, Color(1, 1, 1, 0.5), 20.0, 0.1)
 			proj.queue_free()
+
+func refresh_mirror_shield() -> void:
+	if runtime_contact_mods.has("polished_lens"):
+		var item_def := ItemCatalog.get_item("polished_lens")
+		if not item_def.is_empty() and item_def.has("stats"):
+			_mirror_shield_layers = int(item_def["stats"].get("shield_layers", 1))
+			queue_redraw()
+
+func _trigger_sunstone_beam(target: Ball) -> void:
+	if not is_instance_valid(target):
+		return
+	var beam = Node2D.new()
+	beam.set_script(load(DELAYED_SUNBEAM_SCRIPT_PATH))
+	beam.set("source_ball", self)
+	beam.set("target_ball", target)
+	beam.set("burn_damage", sunstone_burn_damage)
+	beam.set("exposure_duration", sunstone_exposure_duration)
+	get_parent().add_child(beam)
 
 func _spawn_world_effect_pulse(world_pos: Vector2, color: Color, radius: float, duration: float = 0.3) -> void:
 	_contact_effect_pulses.append({

@@ -30,18 +30,27 @@ static func _ensure_loaded() -> void:
 	if _loaded:
 		return
 	_loaded = true
-	if not FileAccess.file_exists(ITEMS_PATH):
-		printerr("[ItemCatalog] Missing item catalog at %s" % ITEMS_PATH)
-		return
-	var json_text := FileAccess.get_file_as_string(ITEMS_PATH)
+	_items_cache.clear()
+	_items_by_id.clear()
+	
+	var path := _get_actual_items_path()
+	if not FileAccess.file_exists(path):
+		if path != ITEMS_PATH and FileAccess.file_exists(ITEMS_PATH):
+			# If external missing, use internal as fallback
+			path = ITEMS_PATH
+		else:
+			printerr("[ItemCatalog] Missing item catalog at %s" % path)
+			return
+			
+	var json_text := FileAccess.get_file_as_string(path)
 	var parsed = JSON.parse_string(json_text)
 	if typeof(parsed) != TYPE_DICTIONARY:
-		printerr("[ItemCatalog] Invalid root JSON in %s" % ITEMS_PATH)
+		printerr("[ItemCatalog] Invalid root JSON in %s" % path)
 		return
 	var root: Dictionary = parsed
 	var raw_items = root.get("items", [])
 	if typeof(raw_items) != TYPE_ARRAY:
-		printerr("[ItemCatalog] Missing items array in %s" % ITEMS_PATH)
+		printerr("[ItemCatalog] Missing items array in %s" % path)
 		return
 	for raw_item in raw_items:
 		if typeof(raw_item) != TYPE_DICTIONARY:
@@ -52,3 +61,9 @@ static func _ensure_loaded() -> void:
 			continue
 		_items_cache.append(item)
 		_items_by_id[item_id] = item
+
+static func _get_actual_items_path() -> String:
+	if OS.has_feature("editor"):
+		return ITEMS_PATH
+	else:
+		return OS.get_executable_path().get_base_dir().path_join("items.json")

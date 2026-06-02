@@ -163,16 +163,10 @@ var _cedar_sachet_cooldown: float = 0.0
 var bone_sparkplug_damage: float = 1.3
 var _bone_sparkplug_cooldown: float = 0.0
 var _bone_sparkplug_flash_timer: float = 0.0
-var magnet_storm_crown_interval: float = 3.6
-var magnet_storm_crown_active_duration: float = 0.95
-var magnet_storm_crown_field_radius: float = 140.0
-var magnet_storm_crown_chain_radius: float = 190.0
-var magnet_storm_crown_primary_damage: float = 2.6
-var magnet_storm_crown_split_damage: float = 1.8
+var magnet_storm_crown_interval: float = 2.0
+var magnet_storm_crown_radius: float = 220.0
+var magnet_storm_crown_damage: float = 6.0
 var _magnet_storm_crown_timer: float = 0.0
-var _magnet_storm_crown_active_timer: float = 0.0
-var _magnet_storm_crown_charged: bool = false
-var _magnet_storm_crown_field_touched: bool = false
 var _magnet_storm_crown_bolts: Array[Dictionary] = []
 var snail_pendulum_idle_time: float = 0.0
 var snail_pendulum_charge_time: float = 3.0
@@ -203,6 +197,22 @@ var berserkers_armor_triggered: bool = false
 var berserkers_armor_amount: float = 30.0
 var berserkers_armor_threshold: float = 0.2
 var armor: float = 0.0
+
+# Broken Moon Tail properties
+var broken_moon_tail_cooldown_max: float = 0.45
+var broken_moon_tail_damage: float = 4.5
+var broken_moon_tail_projectile_speed: float = 750.0
+var broken_moon_tail_bleed_damage: float = 6.0
+var _broken_moon_tail_cooldown: float = 0.0
+
+# Tesla Coil properties
+var tesla_coil_damage_ps: float = 4.5
+var tesla_coil_electrode_duration: float = 6.0
+var tesla_coil_silence_duration: float = 0.8
+var tesla_coil_zone_duration: float = 4.0
+var _tesla_electrodes: Array[Dictionary] = [] # {"pos": Vector2, "wall": String, "timer": float}
+var _tesla_zone_polygon: PackedVector2Array = []
+var _tesla_zone_timer: float = 0.0
 
 # Armor Break (破甲) properties
 var armor_break_stacks: int = 0
@@ -259,6 +269,10 @@ var _pocket_bellows_cooldown: float = 0.0
 var pocket_bellows_cooldown_max: float = 4.0
 var pocket_bellows_push_force: float = 1200.0
 var pocket_bellows_wind_width: float = 100.0
+
+# Buzzing Cyclone properties
+var _buzzing_cyclone_cooldown: float = 0.0
+var _buzzing_cyclone_stats: Dictionary = {}
 
 # Biscuit Charm properties
 var _biscuit_charm_wall_hits: int = 0
@@ -528,7 +542,8 @@ func _ready() -> void:
 	
 	current_hp = max_hp
 	time_since_last_damage = 0.0
-	lock_rotation = true # 锁定球体自身旋转，防止物理碰撞导致球体乱转
+	lock_rotation = true
+	continuous_cd = RigidBody2D.CCD_MODE_CAST_RAY # Correct enum for CCD
 	if not is_in_group("balls"):
 		add_to_group("balls")
 	if is_emperor_type:
@@ -699,7 +714,12 @@ func _emit_collision_event(body: Node, manual_contact_pos: Vector2 = Vector2.ZER
 	var target_ball: Ball = body as Ball
 	var actual_contact_pos := manual_contact_pos
 	if actual_contact_pos == Vector2.ZERO:
-		actual_contact_pos = body.global_position if body is Node2D else global_position
+		if body is Ball:
+			# Use midpoint between balls for ball-to-ball collision
+			actual_contact_pos = (global_position + body.global_position) * 0.5
+		else:
+			# For walls/fixtures, the ball's position is the best approximation of the contact
+			actual_contact_pos = global_position
 		
 	var payload := {
 		"source": self,
@@ -745,7 +765,13 @@ func _on_builtin_collision_event(payload: Dictionary) -> void:
 	if collision_type == "ball_fixture" and target_node is StaticBody2D:
 		_handle_arena_fixture_collision(target_node, contact_pos)
 	if is_laser_type and is_env_collision and target_node is StaticBody2D:
-		if laser_points.size() == 0 or laser_points[-1].distance_to(contact_pos) > 35.0:
+		# Magician logic: We need at least two points to form a laser segment.
+		# The user wants "no laser on first hit", so we add the first point 
+		# silently and only trigger visual redraws from the second point onwards.
+		if laser_points.size() == 0:
+			laser_points.append(contact_pos)
+			# Do NOT queue_redraw() yet
+		elif laser_points[-1].distance_to(contact_pos) > 35.0:
 			laser_points.append(contact_pos)
 			queue_redraw()
 	if is_stinger_type and is_env_collision:
@@ -944,6 +970,8 @@ func set_runtime_contact_mods(mod_ids: Array[String]) -> void:
 	if runtime_contact_mods.has("red_sap_ring"):
 		_red_sap_ring_cooldown = 0.0
 		red_sap_ring_marks.clear()
+	if runtime_contact_mods.has("broken_moon_tail"):
+		_broken_moon_tail_cooldown = 0.0
 	if runtime_contact_mods.has("bee_needle_box"):
 		bee_needle_box_hit_counter = 0
 	if runtime_contact_mods.has("buzzing_gyro"):
@@ -968,10 +996,7 @@ func set_runtime_contact_mods(mod_ids: Array[String]) -> void:
 		_bone_sparkplug_cooldown = 0.0
 		_bone_sparkplug_flash_timer = 0.0
 	if runtime_contact_mods.has("magnet_storm_crown"):
-		_magnet_storm_crown_timer = magnet_storm_crown_interval * 0.45
-		_magnet_storm_crown_active_timer = 0.0
-		_magnet_storm_crown_charged = false
-		_magnet_storm_crown_field_touched = false
+		_magnet_storm_crown_timer = magnet_storm_crown_interval * 0.5
 		_magnet_storm_crown_bolts.clear()
 	if runtime_contact_mods.has("snail_pendulum"):
 		snail_pendulum_idle_time = 0.0
@@ -1118,12 +1143,9 @@ func _sync_item_stats() -> void:
 			"bone_sparkplug":
 				bone_sparkplug_damage = float(stats.get("damage", bone_sparkplug_damage))
 			"magnet_storm_crown":
-				magnet_storm_crown_interval = float(stats.get("interval", magnet_storm_crown_interval))
-				magnet_storm_crown_active_duration = float(stats.get("active_duration", magnet_storm_crown_active_duration))
-				magnet_storm_crown_field_radius = float(stats.get("field_radius", magnet_storm_crown_field_radius))
-				magnet_storm_crown_chain_radius = float(stats.get("chain_radius", magnet_storm_crown_chain_radius))
-				magnet_storm_crown_primary_damage = float(stats.get("primary_damage", magnet_storm_crown_primary_damage))
-				magnet_storm_crown_split_damage = float(stats.get("split_damage", magnet_storm_crown_split_damage))
+				magnet_storm_crown_interval = float(stats.get("cooldown", 2.0))
+				magnet_storm_crown_radius = float(stats.get("radius", 220.0))
+				magnet_storm_crown_damage = float(stats.get("bolt_damage", 6.0))
 			"hollow_pearl":
 				hollow_pearl_radius = float(stats.get("radius", hollow_pearl_radius))
 			"lucky_copper_bell":
@@ -1131,9 +1153,21 @@ func _sync_item_stats() -> void:
 			"star_map_core":
 				star_map_core_trigger_count = int(stats.get("trigger_count", star_map_core_trigger_count))
 				star_map_core_meteor_damage = float(stats.get("meteor_damage", star_map_core_meteor_damage))
+			"buzzing_cyclone":
+				_buzzing_cyclone_stats = stats
 			"berserkers_armor":
 				berserkers_armor_amount = float(stats.get("armor_amount", 30.0))
 				berserkers_armor_threshold = float(stats.get("trigger_threshold", 0.2))
+			"broken_moon_tail":
+				broken_moon_tail_cooldown_max = float(stats.get("cooldown", 0.45))
+				broken_moon_tail_damage = float(stats.get("damage", 4.5))
+				broken_moon_tail_projectile_speed = float(stats.get("projectile_speed", 750.0))
+				broken_moon_tail_bleed_damage = float(stats.get("bleed_damage", 6.0))
+			"tesla_coil":
+				tesla_coil_damage_ps = float(stats.get("damage_per_second", 4.5))
+				tesla_coil_electrode_duration = float(stats.get("electrode_duration", 6.0))
+				tesla_coil_silence_duration = float(stats.get("silence_duration", 0.8))
+				tesla_coil_zone_duration = float(stats.get("zone_duration", 4.0))
 
 func _handle_runtime_contact_mods(payload: Dictionary) -> void:
 	if silence_timer > 0.0:
@@ -1142,11 +1176,9 @@ func _handle_runtime_contact_mods(payload: Dictionary) -> void:
 	var raw_target = payload.get("target")
 	var target_ball: Ball = (raw_target as Ball) if is_instance_valid(raw_target) else null
 	var is_hostile := bool(payload.get("is_hostile", false))
-	var source_position := Vector2(payload.get("source_position", global_position))
+	var contact_pos := Vector2(payload.get("target_position", global_position))
 	var is_env_collision := (collision_type == "ball_wall" or collision_type == "ball_fixture")
 	
-	if runtime_contact_mods.has("magnet_storm_crown") and _magnet_storm_crown_charged and collision_type == "ball_ball" and target_ball != null and is_hostile:
-		_trigger_magnet_storm_crown_strike(target_ball)
 	if runtime_contact_mods.has("snail_pendulum"):
 		if snail_pendulum_ready and is_env_collision:
 			_trigger_snail_pendulum_slam()
@@ -1156,7 +1188,7 @@ func _handle_runtime_contact_mods(payload: Dictionary) -> void:
 		_spawn_dark_vortex_field()
 		_buzzing_gyro_cooldown = 0.16
 	if runtime_contact_mods.has("red_sap_ring") and is_env_collision and _red_sap_ring_cooldown <= 0.0:
-		_store_red_sap_bloodmark(source_position - linear_velocity.normalized() * (ball_radius * 0.68))
+		_store_red_sap_bloodmark(contact_pos - linear_velocity.normalized() * (ball_radius * 0.68))
 		_red_sap_ring_cooldown = 0.18
 	if runtime_contact_mods.has("echo_shell") and is_env_collision:
 		_store_echo_shell_afterimage()
@@ -1171,6 +1203,10 @@ func _handle_runtime_contact_mods(payload: Dictionary) -> void:
 	if runtime_contact_mods.has("hollow_pearl") and is_env_collision and _hollow_pearl_cooldown <= 0.0:
 		_spawn_hollow_pearl_field()
 		_hollow_pearl_cooldown = 1.2
+	
+	if runtime_contact_mods.has("broken_moon_tail") and is_env_collision and _broken_moon_tail_cooldown <= 0.0:
+		_trigger_broken_moon_tail_shards(linear_velocity.normalized())
+		_broken_moon_tail_cooldown = broken_moon_tail_cooldown_max
 	
 	if runtime_contact_mods.has("glass_comet_tail") and is_env_collision and _glass_comet_tail_cooldown <= 0.0:
 		var speed := linear_velocity.length()
@@ -1196,9 +1232,19 @@ func _handle_runtime_contact_mods(payload: Dictionary) -> void:
 	if collision_type == "ball_ball" and target_ball != null and is_hostile:
 		var relative_speed := float(payload.get("relative_speed", 0.0))
 		
-	if runtime_contact_mods.has("bone_sparkplug") and collision_type == "ball_fixture" and _bone_sparkplug_cooldown <= 0.0:
+	if runtime_contact_mods.has("bone_sparkplug") and _bone_sparkplug_cooldown <= 0.0:
 		_trigger_bone_sparkplug_pulse()
 		_bone_sparkplug_cooldown = 0.65
+	
+	if runtime_contact_mods.has("tesla_coil") and collision_type == "ball_wall":
+		_handle_tesla_coil_collision(contact_pos)
+		
+	if runtime_contact_mods.has("buzzing_cyclone") and is_env_collision and _buzzing_cyclone_cooldown <= 0.0:
+		# Direction is inverse of collision direction (180 degrees from entry)
+		var bounce_dir = -linear_velocity.normalized()
+		_trigger_buzzing_cyclone(bounce_dir)
+		_buzzing_cyclone_cooldown = float(_buzzing_cyclone_stats.get("cooldown", 5.0))
+
 	if runtime_contact_mods.has("magnet_button") and _magnet_button_cooldown <= 0.0:
 		_fire_magnet_button(target_ball)
 		_magnet_button_cooldown = 0.9
@@ -1235,7 +1281,7 @@ func _trigger_crescent_cutter_wave() -> void:
 	wave.global_position = global_position
 	
 	wave.setup_wave(launch_dir, team_id, crescent_cutter_damage, crescent_cutter_speed, self)
-	get_parent().add_child(wave)
+	get_parent().add_child.call_deferred(wave)
 	
 	_flash_hit()
 	_spawn_contact_effect_pulse(Color(0.6, 0.9, 1.0, 0.8) if team_id == 0 else Color(1.0, 0.6, 0.6, 0.8), ball_radius * 1.5)
@@ -1371,8 +1417,8 @@ func _spawn_lucky_copper_coin() -> void:
 	coin.set_script(load(LUCKY_COPPER_COIN_SCRIPT_PATH))
 	coin.set("source_ball", self)
 	coin.set("explosion_damage", _lucky_coin_explosion_damage)
-	# Center of arena
-	coin.global_position = Vector2.ZERO
+	# Use dynamic arena center instead of hardcoded ZERO
+	coin.global_position = _get_arena_center()
 	get_parent().add_child.call_deferred(coin)
 	_spawn_contact_effect_pulse(Color(1.0, 0.84, 0.0, 0.82), ball_radius * 1.5, 0.3)
 
@@ -1590,6 +1636,40 @@ func _spawn_inkjet_nozzle_cloud(origin: Vector2, owner_team_id: int) -> void:
 	_spawn_world_effect_pulse(origin, Color(0.20, 0.18, 0.28, 0.92), 120.0, 0.26)
 	_spawn_world_effect_pulse(origin, Color(0.72, 0.64, 0.92, 0.66), 72.0, 0.18)
 
+func _trigger_broken_moon_tail_shards(normal: Vector2) -> void:
+	var shard_count := 3
+	var spread := 0.6
+	var wave_script := load("res://scripts/crescent_wave.gd")
+	
+	for i in range(shard_count):
+		var angle_offset = lerpf(-spread, spread, float(i) / float(maxi(1, shard_count - 1)))
+		var launch_dir = (-normal).rotated(angle_offset)
+		
+		var wave := Area2D.new()
+		wave.set_script(wave_script)
+		wave.global_position = global_position + launch_dir * (ball_radius + 5.0)
+		
+		# Crescent glass blades deal damage and bleed
+		wave.setup_wave(launch_dir, team_id, broken_moon_tail_damage, broken_moon_tail_projectile_speed, self)
+		# Set metadata for bleed if the wave script supports it, or it will just deal impact damage
+		wave.set_meta("bleed_damage", broken_moon_tail_bleed_damage)
+		get_parent().add_child.call_deferred(wave)
+		
+	_flash_hit()
+	_spawn_contact_effect_pulse(Color(1.0, 1.0, 1.0, 0.8), ball_radius * 1.4, 0.2)
+
+func _trigger_buzzing_cyclone(dir: Vector2) -> void:
+	var cyclone_script := load("res://scripts/projectiles/buzzing_cyclone.gd")
+	var cyclone := Area2D.new()
+	cyclone.set_script(cyclone_script)
+	cyclone.global_position = global_position + dir * (ball_radius + 5.0)
+	
+	cyclone.call("setup_cyclone", dir, team_id, _buzzing_cyclone_stats, self)
+	get_parent().add_child.call_deferred(cyclone)
+	
+	_flash_hit()
+	_spawn_contact_effect_pulse(Color(0.8, 0.95, 1.0, 0.8), ball_radius * 1.6, 0.25)
+
 func _trigger_bone_sparkplug_pulse() -> void:
 	_bone_sparkplug_flash_timer = 0.22
 	for other_node in get_tree().get_nodes_in_group("balls"):
@@ -1606,52 +1686,24 @@ func _trigger_bone_sparkplug_pulse() -> void:
 	_flash_hit()
 	queue_redraw()
 
-func _trigger_magnet_storm_crown_strike(primary_target: Ball) -> void:
-	if not is_instance_valid(primary_target) or primary_target.is_dead:
+func _trigger_magnet_storm_crown_strike(target: Ball) -> void:
+	if not is_instance_valid(target) or target.is_dead:
 		return
-	_magnet_storm_crown_charged = false
-	_magnet_storm_crown_bolts.clear()
+		
+	# Create bolt effect (start/end used by draw logic)
 	_magnet_storm_crown_bolts.append({
 		"start": global_position,
-		"end": primary_target.global_position,
-		"ttl": 0.26,
-		"duration": 0.26,
-		"width": 5.0,
+		"end": target.global_position,
+		"ttl": 0.22,
+		"duration": 0.22,
+		"width": 6.0,
 	})
-	if primary_target.take_damage(magnet_storm_crown_primary_damage, self):
-		var pull_dir := (global_position - primary_target.global_position).normalized()
-		if pull_dir.length_squared() <= 0.001:
-			pull_dir = Vector2.RIGHT.rotated(randf() * TAU)
-		primary_target.apply_external_impulse(pull_dir * 180.0)
-	var split_targets: Array[Ball] = []
-	for other in _get_living_enemy_balls():
-		if other == primary_target:
-			continue
-		if primary_target.global_position.distance_to(other.global_position) > magnet_storm_crown_chain_radius:
-			continue
-		split_targets.append(other)
-	split_targets.sort_custom(func(a: Ball, b: Ball) -> bool:
-		return primary_target.global_position.distance_to(a.global_position) < primary_target.global_position.distance_to(b.global_position)
-	)
-	var branch_count := mini(2, split_targets.size())
-	for i in range(branch_count):
-		var branch_target: Ball = split_targets[i]
-		if not is_instance_valid(branch_target) or branch_target.is_dead:
-			continue
-		_magnet_storm_crown_bolts.append({
-			"start": primary_target.global_position,
-			"end": branch_target.global_position,
-			"ttl": 0.26,
-			"duration": 0.26,
-			"width": 3.5,
-		})
-		if branch_target.take_damage(magnet_storm_crown_split_damage, self):
-			var branch_dir := (primary_target.global_position - branch_target.global_position).normalized()
-			if branch_dir.length_squared() <= 0.001:
-				branch_dir = Vector2.RIGHT.rotated(randf() * TAU)
-			branch_target.apply_external_impulse(branch_dir * 120.0)
-		branch_target._spawn_world_effect_pulse(branch_target.global_position, Color(0.76, 0.90, 1.0, 0.90), branch_target.ball_radius * 1.35, 0.18)
-	primary_target._spawn_world_effect_pulse(primary_target.global_position, Color(0.86, 0.96, 1.0, 0.94), primary_target.ball_radius * 1.45, 0.22)
+	
+	# Deal damage
+	target.take_damage(magnet_storm_crown_damage, self, false, true)
+	
+	# Visual feedback
+	target._spawn_world_effect_pulse(target.global_position, Color(0.86, 0.96, 1.0, 0.94), target.ball_radius * 1.45, 0.22)
 	_spawn_world_effect_pulse(global_position, Color(0.72, 0.86, 1.0, 0.92), ball_radius * 1.45, 0.20)
 	_flash_hit()
 	queue_redraw()
@@ -1772,6 +1824,9 @@ func _physics_process(delta: float) -> void:
 		queue_redraw()
 	if runtime_contact_mods.has("magnet_storm_crown"):
 		_update_magnet_storm_crown(delta)
+	
+	if runtime_contact_mods.has("tesla_coil"):
+		_update_tesla_coil(delta)
 	if not _magnet_storm_crown_bolts.is_empty():
 		var crown_bolt_index := 0
 		while crown_bolt_index < _magnet_storm_crown_bolts.size():
@@ -1842,6 +1897,10 @@ func _physics_process(delta: float) -> void:
 		_lucky_copper_bell_cooldown = maxf(0.0, _lucky_copper_bell_cooldown - delta)
 	if _star_map_core_cooldown > 0.0:
 		_star_map_core_cooldown = maxf(0.0, _star_map_core_cooldown - delta)
+	if _broken_moon_tail_cooldown > 0.0:
+		_broken_moon_tail_cooldown = maxf(0.0, _broken_moon_tail_cooldown - delta)
+	if _buzzing_cyclone_cooldown > 0.0:
+		_buzzing_cyclone_cooldown = maxf(0.0, _buzzing_cyclone_cooldown - delta)
 	if contact_damage_debuff_timer > 0.0:
 		contact_damage_debuff_timer = maxf(0.0, contact_damage_debuff_timer - delta)
 		if contact_damage_debuff_timer <= 0.0:
@@ -2088,8 +2147,18 @@ func _physics_process(delta: float) -> void:
 		_update_moon_afterimages(delta)
 	
 	# Always redraw if we are laser type to handle coordinate shifts
-	if is_laser_type and laser_points.size() >= 2:
-		queue_redraw()
+	if is_laser_type:
+		if laser_points.size() >= 2:
+			queue_redraw()
+		
+		# Continuous collision detection for Magician's laser "weaving"
+		# This handles cases where body_entered only fires once but the ball slides along the wall
+		for body in get_colliding_bodies():
+			if body is StaticBody2D:
+				var contact_pos := global_position
+				if laser_points.is_empty() or laser_points[-1].distance_to(contact_pos) > 42.0:
+					laser_points.append(contact_pos)
+					queue_redraw()
 	
 	if is_vampire_type and grabbed_victim:
 		queue_redraw()
@@ -2134,7 +2203,12 @@ func _physics_process(delta: float) -> void:
 			_shotgun_timer = shotgun_cooldown
 
 func _integrate_forces(state: PhysicsDirectBodyState2D) -> void:
-	if is_dead or forced_freeze_timer > 0.0:
+	if is_dead:
+		return
+		
+	if forced_freeze_timer > 0.0:
+		state.linear_velocity = Vector2.ZERO
+		state.angular_velocity = 0.0
 		return
 		
 	var current_velocity := state.linear_velocity
@@ -2767,7 +2841,19 @@ func _get_justice_guard_target_angle() -> float:
 		var distance: float = to_self.length()
 		if distance > justice_counter_range * 1.7 or distance <= 0.001:
 			continue
-		var projectile_velocity: Vector2 = projectile_node.get("velocity")
+		var raw_velocity = projectile_node.get("velocity")
+		if raw_velocity == null:
+			raw_velocity = projectile_node.get("linear_velocity")
+		if raw_velocity == null:
+			var p_dir = projectile_node.get("direction")
+			var p_spd = projectile_node.get("speed")
+			if p_dir is Vector2 and (p_spd is float or p_spd is int):
+				raw_velocity = p_dir * p_spd
+		
+		if raw_velocity == null or not raw_velocity is Vector2:
+			continue
+			
+		var projectile_velocity: Vector2 = raw_velocity
 		if projectile_velocity.length_squared() <= 0.001:
 			continue
 		var incoming: float = projectile_velocity.normalized().dot(to_self.normalized())
@@ -3663,25 +3749,164 @@ func _clamp_point_to_arena(point: Vector2, radius: float) -> Vector2:
 	)
 
 func _update_magnet_storm_crown(delta: float) -> void:
-	if _magnet_storm_crown_active_timer > 0.0:
-		_magnet_storm_crown_active_timer = maxf(0.0, _magnet_storm_crown_active_timer - delta)
-		var arena_center := _get_arena_center()
-		if global_position.distance_to(arena_center) <= magnet_storm_crown_field_radius + ball_radius and not _magnet_storm_crown_field_touched:
-			_magnet_storm_crown_field_touched = true
-			_magnet_storm_crown_charged = true
-			_spawn_world_effect_pulse(arena_center, Color(0.62, 0.82, 1.0, 0.92), magnet_storm_crown_field_radius * 0.92, 0.22)
-			_spawn_world_effect_pulse(global_position, Color(0.82, 0.94, 1.0, 0.96), ball_radius * 1.4, 0.20)
-		queue_redraw()
-		return
 	_magnet_storm_crown_timer = maxf(0.0, _magnet_storm_crown_timer - delta)
 	if _magnet_storm_crown_timer > 0.0:
 		return
+		
+	# Find enemies in range
+	var enemies := _get_living_enemy_balls()
+	var in_range_enemies: Array[Ball] = []
+	for enemy in enemies:
+		if global_position.distance_to(enemy.global_position) <= magnet_storm_crown_radius:
+			in_range_enemies.append(enemy)
+			
+	if in_range_enemies.is_empty():
+		return
+		
+	# Strike a random enemy in range
+	var target = in_range_enemies[randi() % in_range_enemies.size()]
+	_trigger_magnet_storm_crown_strike(target)
 	_magnet_storm_crown_timer = magnet_storm_crown_interval
-	_magnet_storm_crown_active_timer = magnet_storm_crown_active_duration
-	_magnet_storm_crown_field_touched = false
-	var arena_center := _get_arena_center()
-	_spawn_world_effect_pulse(arena_center, Color(0.54, 0.74, 1.0, 0.92), magnet_storm_crown_field_radius, 0.34)
 	queue_redraw()
+
+func _update_tesla_coil(delta: float) -> void:
+	var redraw_needed := false
+	
+	# 1. Update electrode timers
+	var i = _tesla_electrodes.size() - 1
+	while i >= 0:
+		_tesla_electrodes[i]["timer"] -= delta
+		if _tesla_electrodes[i]["timer"] <= 0:
+			_tesla_electrodes.remove_at(i)
+			_tesla_zone_timer = 0.0
+			_tesla_zone_polygon.clear()
+			redraw_needed = true
+		i -= 1
+	
+	# 2. Update zone timer
+	if _tesla_zone_timer > 0.0:
+		_tesla_zone_timer -= delta
+		redraw_needed = true
+		if _tesla_zone_timer <= 0.0:
+			_tesla_zone_polygon.clear()
+		else:
+			# Apply damage and silence to enemies inside
+			var enemies := _get_living_enemy_balls()
+			for enemy in enemies:
+				if Geometry2D.is_point_in_polygon(enemy.global_position, _tesla_zone_polygon):
+					enemy.take_damage(tesla_coil_damage_ps * delta, self, false, true)
+					if enemy.has_method("apply_silence"):
+						enemy.apply_silence(tesla_coil_silence_duration)
+						
+	if redraw_needed or not _tesla_electrodes.is_empty():
+		queue_redraw()
+
+func _handle_tesla_coil_collision(pos: Vector2) -> void:
+	var wall = _get_tesla_wall_id(pos)
+	if wall == "": return
+	
+	# Clear if 3rd electrode
+	if _tesla_electrodes.size() >= 2:
+		_tesla_electrodes.clear()
+		_tesla_zone_timer = 0.0
+		_tesla_zone_polygon.clear()
+		
+	# Add new electrode
+	_tesla_electrodes.append({
+		"pos": pos,
+		"wall": wall,
+		"timer": tesla_coil_electrode_duration
+	})
+	
+	# Check if we have 2 on different walls
+	if _tesla_electrodes.size() == 2:
+		if _tesla_electrodes[0]["wall"] != _tesla_electrodes[1]["wall"]:
+			_tesla_zone_polygon = _calculate_tesla_zone(_tesla_electrodes[0]["pos"], _tesla_electrodes[1]["pos"])
+			_tesla_zone_timer = tesla_coil_zone_duration
+			
+	_flash_hit()
+	_spawn_contact_effect_pulse(Color(0.6, 0.9, 1.0, 0.8), ball_radius * 1.5, 0.2)
+
+func _get_tesla_wall_id(pos: Vector2) -> String:
+	var gm = get_tree().root.find_child("GameManager", true, false)
+	var arena_size_vec: Vector2 = gm.arena_size if gm else Vector2(700, 700)
+	
+	var dx_left = abs(pos.x - (-arena_size_vec.x / 2.0))
+	var dx_right = abs(pos.x - (arena_size_vec.x / 2.0))
+	var dy_top = abs(pos.y - (-arena_size_vec.y / 2.0))
+	var dy_bottom = abs(pos.y - (arena_size_vec.y / 2.0))
+	
+	var min_d = minf(minf(dx_left, dx_right), minf(dy_top, dy_bottom))
+	if min_d > 50.0: return "" # Too far from wall
+	
+	if min_d == dx_left: return "Left"
+	if min_d == dx_right: return "Right"
+	if min_d == dy_top: return "Top"
+	return "Bottom"
+
+func _calculate_tesla_zone(p1: Vector2, p2: Vector2) -> PackedVector2Array:
+	var gm = get_tree().root.find_child("GameManager", true, false)
+	var size = gm.arena_size if gm else Vector2(700, 700)
+	var half = size / 2.0
+	
+	# Corners in clockwise order
+	var corners = [
+		Vector2(-half.x, -half.y), # TL
+		Vector2(half.x, -half.y),  # TR
+		Vector2(half.x, half.y),   # BR
+		Vector2(-half.x, half.y)   # BL
+	]
+	
+	# Find corners between p1 and p2
+	# This is a bit complex. Let's simplify: 
+	# A line splits a rectangle into two. One has corners {c | c is between p1 and p2 CW}
+	# The other has corners {c | c is between p1 and p2 CCW}
+	
+	# Helper to check which segment p is on
+	var get_wall_index = func(p: Vector2):
+		if abs(p.y - corners[0].y) < 2.0: return 0 # Top
+		if abs(p.x - corners[1].x) < 2.0: return 1 # Right
+		if abs(p.y - corners[2].y) < 2.0: return 2 # Bottom
+		if abs(p.x - corners[3].x) < 2.0: return 3 # Left
+		return -1
+		
+	var w1 = get_wall_index.call(p1)
+	var w2 = get_wall_index.call(p2)
+	
+	if w1 == -1 or w2 == -1: return PackedVector2Array([p1, p2])
+	
+	# Path 1: Clockwise from w1 to w2
+	var poly1 = PackedVector2Array([p1])
+	var curr = w1
+	while curr != w2:
+		# Add corner at end of current wall
+		poly1.append(corners[(curr + 1) % 4])
+		curr = (curr + 1) % 4
+	poly1.append(p2)
+	
+	# Path 2: Counter-clockwise from w1 to w2
+	var poly2 = PackedVector2Array([p1])
+	curr = w1
+	while curr != (w2 + 1) % 4:
+		# Add corner at start of current wall
+		poly2.append(corners[curr])
+		curr = (curr + 3) % 4
+	poly2.append(p2)
+	
+	# Shoelace area
+	var area1 = 0.0
+	for j in range(poly1.size()):
+		var k = (j + 1) % poly1.size()
+		area1 += poly1[j].x * poly1[k].y - poly1[k].x * poly1[j].y
+	area1 = abs(area1)
+	
+	var area2 = 0.0
+	for j in range(poly2.size()):
+		var k = (j + 1) % poly2.size()
+		area2 += poly2[j].x * poly2[k].y - poly2[k].x * poly2[j].y
+	area2 = abs(area2)
+	
+	return poly1 if area1 < area2 else poly2
 
 func _draw() -> void:
 	if is_dead:
@@ -3748,22 +3973,13 @@ func _draw() -> void:
 			draw_line(start_p, end_p, Color(0.9, 0.3, 0.1, 0.8), 2.0)
 
 	if runtime_contact_mods.has("magnet_storm_crown"):
-		var arena_center_local := to_local(_get_arena_center())
-		if _magnet_storm_crown_active_timer > 0.0:
-			var active_ratio := clampf(_magnet_storm_crown_active_timer / magnet_storm_crown_active_duration, 0.0, 1.0)
-			var pulse_phase := sin(Time.get_ticks_msec() * 0.014) * 0.5 + 0.5
-			draw_circle(arena_center_local, magnet_storm_crown_field_radius, Color(0.12, 0.18, 0.32, 0.05 + pulse_phase * 0.04))
-			draw_arc(arena_center_local, magnet_storm_crown_field_radius, 0.0, TAU, 42, Color(0.54, 0.78, 1.0, 0.50 + pulse_phase * 0.22), 6.0, true)
-			draw_arc(arena_center_local, magnet_storm_crown_field_radius * (0.58 + (1.0 - active_ratio) * 0.28), 0.0, TAU, 30, Color(0.86, 0.94, 1.0, 0.34 + pulse_phase * 0.12), 3.0, true)
-		elif _magnet_storm_crown_timer > 0.0:
-			var wait_ratio := 1.0 - clampf(_magnet_storm_crown_timer / magnet_storm_crown_interval, 0.0, 1.0)
-			draw_arc(arena_center_local, magnet_storm_crown_field_radius + 18.0, -PI * 0.5, -PI * 0.5 + TAU * wait_ratio, 36, Color(0.42, 0.60, 0.92, 0.34), 2.0, true)
-		if _magnet_storm_crown_charged:
-			draw_arc(Vector2.ZERO, ball_radius + 20.0, 0.0, TAU, 28, Color(0.70, 0.88, 1.0, 0.88), 4.0, true)
-			for i in range(3):
-				var charge_angle := Time.get_ticks_msec() * 0.003 + TAU * float(i) / 3.0
-				var charge_pos := Vector2(cos(charge_angle), sin(charge_angle)) * (ball_radius + 20.0)
-				draw_circle(charge_pos, 4.0, Color(0.92, 0.98, 1.0, 0.96))
+		# Show a faint range indicator when close to triggering
+		var wait_ratio := 1.0 - clampf(_magnet_storm_crown_timer / magnet_storm_crown_interval, 0.0, 1.0)
+		draw_arc(Vector2.ZERO, ball_radius + 12.0, -PI * 0.5, -PI * 0.5 + TAU * wait_ratio, 24, Color(0.42, 0.72, 1.0, 0.6), 3.0, true)
+		
+		# Electric aura effect
+		var pulse := sin(Time.get_ticks_msec() * 0.015) * 0.5 + 0.5
+		draw_arc(Vector2.ZERO, ball_radius * 1.15, 0.0, TAU, 32, Color(0.6, 0.9, 1.0, 0.2 + pulse * 0.2), 2.0, true)
 	if not _magnet_storm_crown_bolts.is_empty():
 		for bolt in _magnet_storm_crown_bolts:
 			var duration := maxf(0.001, float(bolt.get("duration", 0.26)))
@@ -4026,6 +4242,9 @@ func _draw() -> void:
 		var flash_local = _parry_flash_pos - global_position
 		draw_circle(flash_local, 12.0 * alpha, Color(1, 1, 0.5, alpha))
 		draw_circle(flash_local, 6.0 * alpha, Color(1, 1, 1, alpha))
+		
+	if runtime_contact_mods.has("tesla_coil"):
+		_draw_tesla_coil()
 
 func _draw_weapon(angle: float) -> void:
 	match weapon_type:
@@ -4547,9 +4766,6 @@ func reset_combat_state() -> void:
 	_moon_afterimage_ttls.clear()
 	_moon_afterimage_hit_timers.clear()
 	_magnet_storm_crown_timer = 0.0
-	_magnet_storm_crown_active_timer = 0.0
-	_magnet_storm_crown_charged = false
-	_magnet_storm_crown_field_touched = false
 	_magnet_storm_crown_bolts.clear()
 	_titan_slam_rings.clear()
 	queue_redraw()
@@ -4857,7 +5073,7 @@ func _trigger_molasses_bomb() -> void:
 		molasses_bomb_puddle_duration, 
 		self
 	)
-	get_parent().add_child(puddle)
+	get_parent().add_child.call_deferred(puddle)
 
 func _get_random_enemy_half_pos() -> Vector2:
 	var gm: Node = get_tree().root.find_child("GameManager", true, false)
@@ -4936,7 +5152,7 @@ func _trigger_toxic_spore_pod() -> void:
 		spore.position = spawn_pos
 		
 		# Add to arena node
-		get_parent().add_child(spore)
+		get_parent().add_child.call_deferred(spore)
 
 func _get_random_deployable_pos() -> Vector2:
 	# Default fallback to arena center area
@@ -5046,7 +5262,7 @@ func _trigger_sunstone_beam(target: Ball) -> void:
 	beam.set("target_ball", target)
 	beam.set("burn_damage", sunstone_burn_damage)
 	beam.set("exposure_duration", sunstone_exposure_duration)
-	get_parent().add_child(beam)
+	get_parent().add_child.call_deferred(beam)
 
 func _spawn_world_effect_pulse(world_pos: Vector2, color: Color, radius: float, duration: float = 0.3) -> void:
 	_contact_effect_pulses.append({
@@ -5133,3 +5349,46 @@ func _draw_fire_trail() -> void:
 		var col = Color(1.0, 0.4, 0.1, life * 0.6)
 		draw_circle(local_pos, ball_radius * 0.8 * life, col)
 		draw_circle(local_pos, ball_radius * 0.4 * life, Color(1.0, 1.0, 0.0, life * 0.8))
+
+func _draw_tesla_coil() -> void:
+	# 1. Draw electrodes
+	for electrode in _tesla_electrodes:
+		var local_pos = to_local(electrode["pos"])
+		var life_ratio = clampf(electrode["timer"] / tesla_coil_electrode_duration, 0.0, 1.0)
+		draw_circle(local_pos, 10.0, Color(0.4, 0.7, 1.0, 0.6 * life_ratio))
+		draw_arc(local_pos, 14.0, 0, TAU, 16, Color(0.8, 0.9, 1.0, 0.8 * life_ratio), 3.0)
+		draw_circle(local_pos, 4.0, Color(1, 1, 1, 0.9 * life_ratio))
+	
+	# 2. Draw Tesla Boundary Line
+	if _tesla_electrodes.size() == 2:
+		var p1 = to_local(_tesla_electrodes[0]["pos"])
+		var p2 = to_local(_tesla_electrodes[1]["pos"])
+		var life_ratio = minf(
+			clampf(_tesla_electrodes[0]["timer"] / tesla_coil_electrode_duration, 0.0, 1.0),
+			clampf(_tesla_electrodes[1]["timer"] / tesla_coil_electrode_duration, 0.0, 1.0)
+		)
+		
+		draw_line(p1, p2, Color(0.5, 0.8, 1.0, 0.7 * life_ratio), 6.0)
+		draw_line(p1, p2, Color(1.0, 1.0, 1.0, 0.9 * life_ratio), 2.0)
+		
+		var segments = 3
+		var prev = p1
+		for i in range(1, segments + 1):
+			var t = float(i) / float(segments)
+			var next = p1.lerp(p2, t)
+			if i < segments:
+				var perp = (p2 - p1).orthogonal().normalized()
+				next += perp * randf_range(-15, 15)
+			draw_line(prev, next, Color(0.8, 0.95, 1.0, 0.5 * life_ratio), 2.0)
+			prev = next
+	
+	# 3. Draw Electric Zone
+	if _tesla_zone_timer > 0.0 and _tesla_zone_polygon.size() >= 3:
+		var local_poly = PackedVector2Array()
+		for pt in _tesla_zone_polygon:
+			local_poly.append(to_local(pt))
+			
+		var zone_ratio = clampf(_tesla_zone_timer / tesla_coil_zone_duration, 0.0, 1.0)
+		var pulse = (sin(Time.get_ticks_msec() * 0.012) * 0.5 + 0.5) * 0.1
+		draw_colored_polygon(local_poly, Color(0.3, 0.6, 1.0, (0.15 + pulse) * zone_ratio))
+		draw_polyline(local_poly, Color(0.6, 0.85, 1.0, 0.4 * zone_ratio), 3.0, true)

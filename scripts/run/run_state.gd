@@ -41,7 +41,188 @@ func begin_shop_round() -> int:
 	var payout := BASE_ROUND_GOLD + bonus_round_gold
 	gold += payout
 	bonus_round_gold = 0
+	
+	# Process Fusions
+	_process_fusions()
+	
 	return payout
+
+func _process_fusions() -> void:
+	# 1. Process Board Fusions (Buildings and Tiles)
+	var board_opts = player_board.get_fusion_opportunities()
+	for opt in board_opts:
+		_execute_board_fusion(opt)
+		
+	# 2. Process Hero Equipment Fusions (Hero Mods)
+	for hero_idx in range(roster.size()):
+		var hero = roster[hero_idx]
+		var equipped = hero.get("equipped_items", [])
+		if equipped.size() < 2:
+			continue
+			
+		# Adjacency in slots: 0-1, 1-2 are adjacent. 0-2 is NOT.
+		# Check 0 and 1
+		if _can_fuse_hero_items(equipped[0], equipped[1]):
+			_execute_hero_fusion(hero_idx, 0, 1)
+			# After fusion, indices shift, so we might need to be careful or just stop for this hero this round
+			continue 
+			
+		# Check 1 and 2 if 2 exists and 0-1 didn't fuse
+		if equipped.size() >= 3:
+			if _can_fuse_hero_items(equipped[1], equipped[2]):
+				_execute_hero_fusion(hero_idx, 1, 2)
+
+func get_all_fusion_opportunities() -> Array[Dictionary]:
+	var all_opts: Array[Dictionary] = []
+	
+	# 1. Board opportunities
+	var board_opts = player_board.get_fusion_opportunities()
+	for opt in board_opts:
+		opt["type"] = "board"
+		all_opts.append(opt)
+		
+	# 2. Roster opportunities
+	for hero_idx in range(roster.size()):
+		var hero = roster[hero_idx]
+		var equipped = hero.get("equipped_items", [])
+		if equipped.size() < 2:
+			continue
+			
+		# Check 0-1
+		if _can_fuse_hero_items(equipped[0], equipped[1]):
+			all_opts.append({
+				"type": "roster",
+				"hero_idx": hero_idx,
+				"slot_a": 0,
+				"slot_b": 1,
+				"inv_a": equipped[0].inventory_id,
+				"inv_b": equipped[1].inventory_id
+			})
+			
+		# Check 1-2
+		if equipped.size() >= 3:
+			if _can_fuse_hero_items(equipped[1], equipped[2]):
+				all_opts.append({
+					"type": "roster",
+					"hero_idx": hero_idx,
+					"slot_a": 1,
+					"slot_b": 2,
+					"inv_a": equipped[1].inventory_id,
+					"inv_b": equipped[2].inventory_id
+				})
+				
+	return all_opts
+
+func _can_fuse_hero_items(entry_a: Dictionary, entry_b: Dictionary) -> bool:
+	if bool(entry_a.get("is_locked", false)) or bool(entry_b.get("is_locked", false)):
+		return false
+	
+	var id_a = str(entry_a.get("item_id", ""))
+	var id_b = str(entry_b.get("item_id", ""))
+	
+	var ids = [id_a, id_b]
+	ids.sort()
+	var recipe_key = "%s+%s" % [ids[0], ids[1]]
+	return player_board.FUSION_RECIPES.has(recipe_key)
+
+func _execute_board_fusion(opt: Dictionary) -> void:
+	var inv_a = opt.left_inv_id
+	var inv_b = opt.right_inv_id
+	var output_id = opt.output_id
+	
+	var idx_a := -1
+	var idx_b := -1
+	
+	for i in range(player_board.placed_items.size()):
+		var entry = player_board.placed_items[i]
+		if str(entry.get("inventory_id", "")) == inv_a:
+			idx_a = i
+		elif str(entry.get("inventory_id", "")) == inv_b:
+			idx_b = i
+	
+	if idx_a == -1 or idx_b == -1:
+		return
+		
+	var entry_a = player_board.placed_items[idx_a]
+	var new_origin = entry_a.origin
+	var new_rotation = entry_a.rotation
+	
+	var indices = [idx_a, idx_b]
+	indices.sort()
+	player_board.placed_items.remove_at(indices[1])
+	player_board.placed_items.remove_at(indices[0])
+	
+	if player_board.can_place_item(output_id, new_origin, new_rotation):
+		player_board.place_item(output_id, new_origin, new_rotation, {
+			"inventory_id": _make_inventory_id(),
+			"is_just_fused": true
+		})
+	else:
+		add_item_to_backpack(output_id)
+
+func _execute_hero_fusion(hero_idx: int, slot_a: int, slot_b: int) -> void:
+	var hero = roster[hero_idx]
+	var equipped = hero.get("equipped_items", [])
+	
+	var id_a = str(equipped[slot_a].get("item_id", ""))
+	var id_b = str(equipped[slot_b].get("item_id", ""))
+	
+	var ids = [id_a, id_b]
+	ids.sort()
+	var recipe_key = "%s+%s" % [ids[0], ids[1]]
+	var output_id = player_board.FUSION_RECIPES[recipe_key]
+	
+	# Remove both items. Remove slot_b first since slot_b > slot_a
+	equipped.remove_at(slot_b)
+	equipped.remove_at(slot_a)
+	
+	# Add the new fused item
+	equipped.append({
+		"inventory_id": _make_inventory_id(),
+		"item_id": output_id,
+		"is_just_fused": true
+	})
+
+func toggle_item_lock(inventory_id: String) -> bool:
+	# 1. Search Board
+	for entry in player_board.placed_items:
+		if str(entry.get("inventory_id", "")) == inventory_id:
+			entry["is_locked"] = not bool(entry.get("is_locked", false))
+			return true
+	
+	# 2. Search Backpack
+	for entry in backpack_items:
+		if str(entry.get("inventory_id", "")) == inventory_id:
+			entry["is_locked"] = not bool(entry.get("is_locked", false))
+			return true
+			
+	# 3. Search Roster
+	for hero in roster:
+		var equipped = hero.get("equipped_items", [])
+		for entry in equipped:
+			if str(entry.get("inventory_id", "")) == inventory_id:
+				entry["is_locked"] = not bool(entry.get("is_locked", false))
+				return true
+	return false
+
+func is_item_locked(inventory_id: String) -> bool:
+	# 1. Search Board
+	for entry in player_board.placed_items:
+		if str(entry.get("inventory_id", "")) == inventory_id:
+			return bool(entry.get("is_locked", false))
+	
+	# 2. Search Backpack
+	for entry in backpack_items:
+		if str(entry.get("inventory_id", "")) == inventory_id:
+			return bool(entry.get("is_locked", false))
+			
+	# 3. Search Roster
+	for hero in roster:
+		var equipped = hero.get("equipped_items", [])
+		for entry in equipped:
+			if str(entry.get("inventory_id", "")) == inventory_id:
+				return bool(entry.get("is_locked", false))
+	return false
 
 func can_afford(cost: int) -> bool:
 	return cost <= 0 or gold >= cost

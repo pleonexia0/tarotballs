@@ -23,19 +23,26 @@ func _ready() -> void:
 	var circle := CircleShape2D.new()
 	circle.radius = radius
 	shape.shape = circle
-	add_child(shape)
+	add_child.call_deferred(shape)
 
 func _physics_process(delta: float) -> void:
 	lifetime -= delta
 	if lifetime <= 0.0:
 		queue_free()
 		return
-	if is_instance_valid(target_ball) and not target_ball.is_dead:
-		var desired_velocity := (target_ball.global_position - global_position).normalized() * speed
+	
+	var final_target = target_ball
+	var final_turn_speed = turn_speed
+	if has_meta("homing_target") and is_instance_valid(get_meta("homing_target")):
+		final_target = get_meta("homing_target")
+		final_turn_speed = float(get_meta("homing_strength", turn_speed))
+	
+	if is_instance_valid(final_target) and not final_target.is_dead:
+		var desired_velocity: Vector2 = (final_target.global_position - global_position).normalized() * speed
 		if velocity.length_squared() <= 0.001:
 			velocity = desired_velocity
 		else:
-			velocity = velocity.lerp(desired_velocity, clampf(turn_speed * delta, 0.0, 1.0))
+			velocity = velocity.lerp(desired_velocity, clampf(final_turn_speed * delta, 0.0, 1.0))
 	position += velocity * delta
 	queue_redraw()
 

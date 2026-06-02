@@ -32,6 +32,16 @@ func _physics_process(delta: float) -> void:
 		return
 	_spin += delta * 10.0
 	position += velocity * delta
+	
+	# Homing logic from meta
+	if has_meta("homing_target") and is_instance_valid(get_meta("homing_target")):
+		var target = get_meta("homing_target")
+		if not target.get("is_dead", false):
+			var strength = float(get_meta("homing_strength", 2.0))
+			var current_speed = velocity.length()
+			var desired_velocity = (target.global_position - global_position).normalized() * current_speed
+			velocity = velocity.lerp(desired_velocity, delta * strength)
+			
 	if not _hit_cooldowns.is_empty():
 		var expired_ids: Array[int] = []
 		for key_variant in _hit_cooldowns.keys():

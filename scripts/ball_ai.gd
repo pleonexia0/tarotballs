@@ -17,7 +17,7 @@ func _ready() -> void:
 	_randomize_dodge()
 
 func _physics_process(delta: float) -> void:
-	if not is_instance_valid(ball) or ball.is_dead:
+	if not is_instance_valid(ball) or ball.is_dead or ball.forced_freeze_timer > 0.0:
 		return
 		
 	if behavior_mode == "wander":

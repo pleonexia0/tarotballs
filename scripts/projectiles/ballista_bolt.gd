@@ -29,15 +29,21 @@ func setup_bolt(dir: Vector2, team: int, dmg: float, ab: int, bad: float, badur:
 	shape_node.shape = rect_shape
 	add_child(shape_node)
 
-func _physics_process(delta: float) -> void:
-	position += direction * speed * delta
-	
-	# 简单的边界检查，防止弩箭飞出场外太远
-	if position.length() > 5000:
-		queue_free()
-
 func _ready() -> void:
+	add_to_group("projectiles")
 	body_entered.connect(_on_body_entered)
+
+func _physics_process(delta: float) -> void:
+	# Homing logic from meta
+	if has_meta("homing_target") and is_instance_valid(get_meta("homing_target")):
+		var target = get_meta("homing_target")
+		if not target.get("is_dead", false):
+			var strength = float(get_meta("homing_strength", 2.0))
+			var desired_direction = (target.global_position - global_position).normalized()
+			direction = direction.lerp(desired_direction, delta * strength).normalized()
+			rotation = direction.angle()
+
+	position += direction * speed * delta
 
 func _on_body_entered(body: Node) -> void:
 	if body is Ball:

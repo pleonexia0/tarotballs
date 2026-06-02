@@ -24,6 +24,66 @@ func _init(
 	active_width = clampi(initial_active_width, 1, width)
 	active_height = clampi(initial_active_height, 1, height)
 
+# --- Fusion System Logic ---
+
+const FUSION_RECIPES = {
+	"castle_ballista+prism_guide": "prism_ballista",
+	"castle_ballista+wolftrap_jaw": "trapping_ballista",
+	"rose_thorn_collar+wolftrap_jaw": "rose_trapping_pillar",
+	"inkjet_nozzle+vulnerability_trap": "dark_altar",
+	"crescent_cutter+glass_comet_tail": "broken_moon_tail",
+	"quicksand_trap+wolftrap_jaw": "sandworm_maw",
+	"magnet_button+spark_patch": "tesla_coil",
+	"buzzing_gyro+pocket_bellows": "buzzing_cyclone"
+}
+
+func get_fusion_opportunities() -> Array[Dictionary]:
+	var opportunities: Array[Dictionary] = []
+	var processed_pairs := {}
+
+	for i in range(placed_items.size()):
+		var entry_a = placed_items[i]
+		if bool(entry_a.get("is_locked", false)): continue
+		
+		var id_a = str(entry_a.get("item_id", ""))
+		var inv_a = str(entry_a.get("inventory_id", ""))
+		var cells_a = get_cells_for_entry(entry_a)
+		
+		for j in range(i + 1, placed_items.size()):
+			var entry_b = placed_items[j]
+			if bool(entry_b.get("is_locked", false)): continue
+			
+			var id_b = str(entry_b.get("item_id", ""))
+			var inv_b = str(entry_b.get("inventory_id", ""))
+			var cells_b = get_cells_for_entry(entry_b)
+			
+			if _are_items_adjacent(cells_a, cells_b):
+				var recipe_key = _get_recipe_key(id_a, id_b)
+				if FUSION_RECIPES.has(recipe_key):
+					opportunities.append({
+						"left_inv_id": inv_a,
+						"right_inv_id": inv_b,
+						"output_id": FUSION_RECIPES[recipe_key],
+						"left_pos": entry_a.origin,
+						"right_pos": entry_b.origin
+					})
+	return opportunities
+
+func _are_items_adjacent(cells_a: Array[Vector2i], cells_b: Array[Vector2i]) -> bool:
+	for ca in cells_a:
+		for cb in cells_b:
+			# Only trigger if overlapping (dist=0) or side-by-side (dist=1)
+			# Diagonal (dist=2 where dx=1, dy=1) is excluded
+			var manhattan_dist = absi(ca.x - cb.x) + absi(ca.y - cb.y)
+			if manhattan_dist <= 1:
+				return true
+	return false
+
+func _get_recipe_key(id_a: String, id_b: String) -> String:
+	var ids = [id_a, id_b]
+	ids.sort()
+	return "%s+%s" % [ids[0], ids[1]]
+
 func clear() -> void:
 	placed_items.clear()
 
@@ -149,6 +209,7 @@ func to_dict() -> Dictionary:
 	var serialized_items: Array[Dictionary] = []
 	for placed_item in placed_items:
 		var entry: Dictionary = placed_item.duplicate(true)
+		entry["is_locked"] = bool(placed_item.get("is_locked", false))
 		entry["origin"] = _cell_to_array(_read_cell(entry.get("origin", Vector2i.ZERO)))
 		serialized_items.append(entry)
 	return {

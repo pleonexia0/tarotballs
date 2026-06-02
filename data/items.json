@@ -1,6 +1,148 @@
 {
   "items": [
     {
+      "category": "floor_tile",
+      "combat_text": "穿过该地块的我方投射物获得弱追踪效果。优先锁定最近的敌方主将。",
+      "cost": 5.0,
+      "design_intent": "将直线弹幕转化为追踪弹幕，提升远程构筑的命中率。",
+      "id": "prism_guide",
+      "name": "棱镜导板",
+      "name_en": "Prism Guide Plate",
+      "rarity": "rare",
+      "shape": "1x2",
+      "shape_cells": [
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          1.0
+        ]
+      ],
+      "stats": {
+        "homing_strength": 2.5
+      },
+      "tags": [
+        "地块",
+        "弹幕",
+        "追踪"
+      ]
+    },
+    {
+      "category": "floor_tile",
+      "combat_text": "巨型沙虫潜伏的地带。敌方球在区域内停留超过 0.8 秒后会被沙虫咬住并拖向中心，束缚 1 秒并施加 3 层流血。",
+      "cost": 0.0,
+      "design_intent": "融合道具：狼牙夹+流沙陷阱。从被动陷阱进化为主动捕食地块。",
+      "id": "sandworm_maw",
+      "is_fusion": true,
+      "name": "沙虫之口",
+      "name_en": "Sandworm Maw",
+      "rarity": "epic",
+      "shape": "2x2",
+      "shape_cells": [
+        [
+          0.0,
+          0.0
+        ],
+        [
+          1.0,
+          0.0
+        ],
+        [
+          0.0,
+          1.0
+        ],
+        [
+          1.0,
+          1.0
+        ]
+      ],
+      "stats": {
+        "bind_duration": 1.0,
+        "bleed_stacks": 3.0,
+        "cooldown": 10.0,
+        "pull_force": 800.0,
+        "trigger_delay": 0.8
+      },
+      "tags": [
+        "地块",
+        "束缚",
+        "流血",
+        "控制"
+      ]
+    },
+    {
+      "category": "hero_mod",
+      "combat_text": "本球撞击墙壁或柱子时，沿反弹方向释放一个移动气旋。气旋造成多段伤害并击退敌人，同时偏转小型投射物。每 5 秒最多触发一次。",
+      "cost": 0.0,
+      "design_intent": "融合道具：小风箱+蜂鸣陀螺。将瞬时的推力转化为持续的区域压制与弹幕防御。",
+      "id": "buzzing_cyclone",
+      "is_fusion": true,
+      "name": "蜂鸣气旋",
+      "name_en": "Buzzing Cyclone",
+      "rarity": "rare",
+      "stats": {
+        "cooldown": 5.0,
+        "damage_per_tick": 1.2,
+        "duration": 1.8,
+        "max_hits": 3.0,
+        "projectile_speed": 290.0,
+        "push_force": 550.0,
+        "tick_interval": 0.35
+      },
+      "tags": [
+        "气流",
+        "旋风",
+        "击退",
+        "弹幕"
+      ]
+    },
+    {
+      "category": "hero_mod",
+      "combat_text": "本球撞击墙壁时留下电极（持续 6 秒）。当场上存在 2 个位于不同墙面的电极时，连线并形成电能禁区，使其中的敌人每秒受到伤害并麻痹（沉默）。",
+      "cost": 0.0,
+      "design_intent": "融合道具：磁石纽扣+电光贴片。通过碰撞路线规划来切割战场，制造大面积控制区。",
+      "id": "tesla_coil",
+      "is_fusion": true,
+      "name": "特斯拉线圈",
+      "name_en": "Tesla Coil",
+      "rarity": "epic",
+      "stats": {
+        "damage_per_second": 4.5,
+        "electrode_duration": 6.0,
+        "silence_duration": 0.8,
+        "zone_duration": 4.0
+      },
+      "tags": [
+        "雷电",
+        "阵法",
+        "控制"
+      ]
+    },
+    {
+      "category": "hero_mod",
+      "combat_text": "本球撞击墙壁或柱子时，不再散射普通玻璃碎片，而是射出带流血效果的月牙玻璃刃。",
+      "cost": 0.0,
+      "design_intent": "融合道具：玻璃彗尾+月牙刀片。强化碰撞后的散射伤害与异常状态。",
+      "id": "broken_moon_tail",
+      "is_fusion": true,
+      "name": "碎月彗尾",
+      "name_en": "Broken Moon Tail",
+      "rarity": "epic",
+      "stats": {
+        "bleed_damage": 6.0,
+        "cooldown": 0.45,
+        "damage": 4.5,
+        "projectile_speed": 750.0
+      },
+      "tags": [
+        "机械",
+        "流血",
+        "弹幕"
+      ]
+    },
+    {
       "category": "hero_mod",
       "combat_text": "当敌方球靠近本球时，触发一股强大的斥力将彼此弹开。每 20 秒最多触发一次。",
       "cost": 5.0,
@@ -8,6 +150,7 @@
       "id": "spring_horseshoe",
       "name": "弹簧马蹄",
       "name_en": "Spring Horseshoe",
+      "rarity": "rare",
       "stats": {
         "cooldown": 20.0,
         "repulsion_force": 600.0,
@@ -27,6 +170,7 @@
       "id": "leaden_heart",
       "name": "铅心坠",
       "name_en": "Leaden Heart",
+      "rarity": "common",
       "stats": {
         "armor_gain": 20.0
       },
@@ -44,6 +188,7 @@
       "id": "buzzing_gyro",
       "name": "蜂鸣陀螺",
       "name_en": "Buzzing Gyro",
+      "rarity": "common",
       "stats": {
         "cooldown": 0.16,
         "vortex_radius": 96.0
@@ -61,6 +206,7 @@
       "id": "red_sap_ring",
       "name": "红浆齿环",
       "name_en": "Red Sap Ring",
+      "rarity": "common",
       "stats": {
         "cooldown": 0.18,
         "damage": 8.0
@@ -78,6 +224,7 @@
       "id": "blue_salt_shell",
       "name": "蓝盐壳",
       "name_en": "Blue Salt Shell",
+      "rarity": "common",
       "stats": {
         "silence_duration": 1.0
       },
@@ -95,6 +242,7 @@
       "id": "polished_lens",
       "name": "抛光镜片",
       "name_en": "Polished Lens",
+      "rarity": "common",
       "stats": {
         "reflect_damage": 10.0,
         "shield_layers": 1.0
@@ -113,6 +261,7 @@
       "id": "iron_chestnut",
       "name": "铁栗子",
       "name_en": "Iron Chestnut",
+      "rarity": "rare",
       "stats": {
         "armor_gain": 10.0,
         "cooldown": 40.0
@@ -131,6 +280,7 @@
       "id": "pocket_bellows",
       "name": "小风箱",
       "name_en": "Pocket Bellows",
+      "rarity": "common",
       "stats": {
         "cooldown": 4.0,
         "push_force": 1200.0,
@@ -151,6 +301,7 @@
       "id": "magnet_button",
       "name": "磁石纽扣",
       "name_en": "Magnet Button",
+      "rarity": "common",
       "stats": {
         "cooldown": 1.0,
         "damage": 1.5
@@ -168,6 +319,7 @@
       "id": "crescent_cutter",
       "name": "月牙刀片",
       "name_en": "Crescent Cutter",
+      "rarity": "rare",
       "stats": {
         "damage": 6.0,
         "speed": 350.0,
@@ -187,6 +339,7 @@
       "id": "beetle_bulwark",
       "name": "胖甲虫壳",
       "name_en": "Beetle Bulwark",
+      "rarity": "rare",
       "stats": {
         "armor_gain": 12.0,
         "shockwave_damage": 2.0,
@@ -206,6 +359,7 @@
       "id": "lucky_copper_bell",
       "name": "幸运铜铃",
       "name_en": "Lucky Copper Bell",
+      "rarity": "common",
       "stats": {
         "coin_explosion_damage": 5.0,
         "coin_gold_value": 1.0
@@ -224,6 +378,7 @@
       "id": "vine_hook",
       "name": "葡萄藤钩",
       "name_en": "Vine Hook",
+      "rarity": "rare",
       "stats": {
         "pin_duration": 1.5
       },
@@ -240,6 +395,7 @@
       "id": "mercury_caster",
       "name": "水银脚轮",
       "name_en": "Mercury Caster",
+      "rarity": "rare",
       "stats": {
         "cooldown": 0.8,
         "silence_duration": 1.5,
@@ -258,9 +414,10 @@
       "id": "spark_patch",
       "name": "电光贴片",
       "name_en": "Spark Patch",
+      "rarity": "rare",
       "stats": {
         "bolt_damage": 3.0,
-        "trigger_charge": 8.0
+        "trigger_charge": 5.0
       },
       "tags": [
         "雷电",
@@ -275,6 +432,7 @@
       "id": "raven_quill",
       "name": "乌鸦羽针",
       "name_en": "Raven Quill",
+      "rarity": "rare",
       "stats": {
         "bonus_damage": 5.0,
         "threshold": 0.35
@@ -293,6 +451,7 @@
       "id": "snail_pendulum",
       "name": "蜗牛钟摆",
       "name_en": "Snail Pendulum",
+      "rarity": "epic",
       "stats": {
         "charge_time": 3.0,
         "slam_damage": 3.9,
@@ -311,6 +470,7 @@
       "id": "lionheart_rivet",
       "name": "狮心铆钉",
       "name_en": "Lionheart Rivet",
+      "rarity": "rare",
       "stats": {
         "base_damage": 0.8,
         "cooldown": 0.8
@@ -328,6 +488,7 @@
       "id": "glass_comet_tail",
       "name": "玻璃彗尾",
       "name_en": "Glass Comet Tail",
+      "rarity": "rare",
       "stats": {
         "cooldown": 2.5,
         "shard_damage": 2.0,
@@ -348,6 +509,7 @@
       "id": "biscuit_charm",
       "name": "饼干护符",
       "name_en": "Biscuit Charm",
+      "rarity": "rare",
       "stats": {
         "heal_amount": 2.0,
         "wall_hits_needed": 4.0
@@ -365,6 +527,7 @@
       "id": "molasses_bomb",
       "name": "黑糖炸弹",
       "name_en": "Molasses Bomb",
+      "rarity": "epic",
       "stats": {
         "explosion_damage": 15.0,
         "explosion_radius": 60.0,
@@ -386,6 +549,7 @@
       "id": "fishbone_fin",
       "name": "鱼骨鳍",
       "name_en": "Fishbone Fin",
+      "rarity": "common",
       "stats": {
         "centering_force": 0.3
       },
@@ -402,6 +566,7 @@
       "id": "wolftrap_jaw",
       "name": "狼牙夹",
       "name_en": "Wolftrap Jaw",
+      "rarity": "rare",
       "shape_cells": [
         [
           0.0,
@@ -427,6 +592,7 @@
       "id": "sunstone_clasp",
       "name": "太阳石扣",
       "name_en": "Sunstone Clasp",
+      "rarity": "epic",
       "stats": {
         "activation_delay": 10.0,
         "burn_damage": 1.5,
@@ -446,6 +612,7 @@
       "id": "hollow_pearl",
       "name": "空洞珍珠",
       "name_en": "Hollow Pearl",
+      "rarity": "epic",
       "stats": {
         "attract_force": 400.0,
         "cooldown": 1.2,
@@ -464,6 +631,7 @@
       "id": "bee_needle_box",
       "name": "蜜蜂针匣",
       "name_en": "Bee Needle Box",
+      "rarity": "epic",
       "stats": {
         "damage": 1.0,
         "needle_count": 3.0,
@@ -478,12 +646,13 @@
     },
     {
       "category": "hero_mod",
-      "combat_text": "本球撞击柱子后，释放一次致盲闪光，对周围所有敌人造成小额伤害并使其短暂沉默。",
+      "combat_text": "本球撞击任何物体后，释放一次致盲闪光，对周围所有敌人造成小额伤害并使其短暂沉默。",
       "cost": 7.0,
-      "design_intent": "柱子联动件，将场地障碍变为进攻节点。",
+      "design_intent": "通用的控制触发件，提升碰撞的正反馈。",
       "id": "bone_sparkplug",
       "name": "骨白火花塞",
       "name_en": "Bone Sparkplug",
+      "rarity": "rare",
       "stats": {
         "cooldown": 0.7,
         "damage": 1.3,
@@ -502,6 +671,7 @@
       "id": "cedar_sachet",
       "name": "雪松药囊",
       "name_en": "Cedar Sachet",
+      "rarity": "rare",
       "stats": {
         "cooldown": 1.5,
         "poison_damage": 2.0,
@@ -520,6 +690,7 @@
       "id": "echo_shell",
       "name": "回声贝",
       "name_en": "Echo Shell",
+      "rarity": "rare",
       "stats": {
         "max_afterimages": 3.0,
         "missile_damage": 3.0
@@ -537,6 +708,7 @@
       "id": "star_map_core",
       "name": "星图核心",
       "name_en": "Star Map Core",
+      "rarity": "mythic",
       "stats": {
         "cooldown": 1.2,
         "meteor_damage": 8.0,
@@ -549,19 +721,17 @@
     },
     {
       "category": "hero_mod",
-      "combat_text": "周期性在场中央开启磁暴场；本球穿过该场域可获得充能。充能后下一次撞击敌球将引发剧烈的连锁闪电。",
+      "combat_text": "每隔 2 秒，自动向周围一定范围内的随机敌方球释放一次闪电，造成 6 点伤害。",
       "cost": 9.0,
-      "design_intent": "节奏感极强的奇观件，要求玩家主动走位接取充能。",
+      "design_intent": "重做：将原本需要充能的被动转化为自动触发的 AOE 打击，提高实战稳定性。",
       "id": "magnet_storm_crown",
       "name": "磁暴柱冠",
       "name_en": "Magnet Storm Crown",
+      "rarity": "epic",
       "stats": {
-        "active_duration": 1.4,
-        "chain_radius": 190.0,
-        "field_radius": 160.0,
-        "interval": 1.8,
-        "primary_damage": 10.0,
-        "split_damage": 5.0
+        "bolt_damage": 6.0,
+        "cooldown": 2.0,
+        "radius": 220.0
       },
       "tags": [
         "磁力",
@@ -576,6 +746,7 @@
       "id": "oak_rebound_clamp",
       "name": "橡木弹板箍",
       "name_en": "Oak Rebound Clamp",
+      "rarity": "common",
       "shape": "1x1",
       "shape_cells": [
         [
@@ -601,6 +772,7 @@
       "id": "spark_rail",
       "name": "火花导轨",
       "name_en": "Spark Rail",
+      "rarity": "rare",
       "shape": "1x2",
       "shape_cells": [
         [
@@ -632,6 +804,7 @@
       "id": "mossy_coldwell",
       "name": "青苔冷泉",
       "name_en": "Mossy Coldwell",
+      "rarity": "common",
       "shape": "2x1",
       "shape_cells": [
         [
@@ -663,6 +836,7 @@
       "id": "coin_ladybug",
       "name": "投币瓢虫",
       "name_en": "Coin Ladybug",
+      "rarity": "rare",
       "shape": "1x1",
       "shape_cells": [
         [
@@ -689,6 +863,7 @@
       "id": "inkjet_nozzle",
       "name": "乌墨喷口",
       "name_en": "Inkjet Nozzle",
+      "rarity": "rare",
       "shape": "L型",
       "shape_cells": [
         [
@@ -725,6 +900,7 @@
       "id": "rose_thorn_collar",
       "name": "蔷薇刺环",
       "name_en": "Rose Thorn Collar",
+      "rarity": "epic",
       "shape": "2x2",
       "shape_cells": [
         [
@@ -763,6 +939,7 @@
       "id": "marble_firework_box",
       "name": "弹珠烟花盒",
       "name_en": "Marble Firework Box",
+      "rarity": "epic",
       "shape": "T型",
       "shape_cells": [
         [
@@ -802,6 +979,7 @@
       "id": "hungry_furnace",
       "name": "贪吃熔炉",
       "name_en": "Hungry Furnace",
+      "rarity": "epic",
       "shape": "2x2",
       "shape_cells": [
         [
@@ -840,6 +1018,7 @@
       "id": "pocket_orbit_gate",
       "name": "小宇宙环门",
       "name_en": "Pocket Orbit Gate",
+      "rarity": "mythic",
       "shape": "十字型",
       "shape_cells": [
         [
@@ -882,6 +1061,7 @@
       "id": "castle_ballista",
       "name": "城堡弩机",
       "name_en": "Castle Ballista",
+      "rarity": "rare",
       "shape": "1x1",
       "shape_cells": [
         [
@@ -911,6 +1091,7 @@
       "id": "gravity_anchor",
       "name": "引力锚点",
       "name_en": "Gravity Anchor",
+      "rarity": "epic",
       "shape": "1x1",
       "shape_cells": [
         [
@@ -939,6 +1120,7 @@
       "id": "hero_justice",
       "name": "正义",
       "name_en": "Justice",
+      "rarity": "mythic",
       "tags": [
         "主将",
         "防御"
@@ -952,6 +1134,7 @@
       "id": "hero_strength",
       "name": "力量",
       "name_en": "Strength",
+      "rarity": "mythic",
       "tags": [
         "主将",
         "狂战"
@@ -965,6 +1148,7 @@
       "id": "hero_hermit",
       "name": "隐者",
       "name_en": "Hermit",
+      "rarity": "mythic",
       "tags": [
         "主将",
         "控制"
@@ -978,6 +1162,7 @@
       "id": "hero_empress",
       "name": "女皇",
       "name_en": "Empress",
+      "rarity": "mythic",
       "tags": [
         "主将",
         "召唤"
@@ -991,6 +1176,7 @@
       "id": "hero_emperor",
       "name": "皇帝",
       "name_en": "Emperor",
+      "rarity": "mythic",
       "tags": [
         "主将",
         "重型"
@@ -1004,6 +1190,7 @@
       "id": "hero_magician",
       "name": "魔术师",
       "name_en": "Magician",
+      "rarity": "mythic",
       "tags": [
         "主将",
         "激光"
@@ -1017,6 +1204,7 @@
       "id": "hero_tower",
       "name": "高塔",
       "name_en": "Tower",
+      "rarity": "mythic",
       "tags": [
         "主将",
         "霰弹"
@@ -1030,6 +1218,7 @@
       "id": "hero_devil",
       "name": "恶魔",
       "name_en": "Devil",
+      "rarity": "mythic",
       "tags": [
         "主将",
         "吸血"
@@ -1043,6 +1232,7 @@
       "id": "hero_death",
       "name": "死神",
       "name_en": "Death",
+      "rarity": "mythic",
       "tags": [
         "主将",
         "斩杀"
@@ -1056,6 +1246,7 @@
       "id": "hero_chariot",
       "name": "战车",
       "name_en": "Chariot",
+      "rarity": "mythic",
       "tags": [
         "主将",
         "冲锋"
@@ -1069,6 +1260,7 @@
       "id": "hero_hanged_man",
       "name": "倒吊人",
       "name_en": "Hanged Man",
+      "rarity": "mythic",
       "tags": [
         "主将",
         "束缚"
@@ -1082,6 +1274,7 @@
       "id": "hero_moon",
       "name": "月亮",
       "name_en": "Moon",
+      "rarity": "mythic",
       "tags": [
         "主将",
         "残影"
@@ -1095,6 +1288,7 @@
       "id": "hero_sun",
       "name": "太阳",
       "name_en": "Sun",
+      "rarity": "mythic",
       "tags": [
         "主将",
         "光环"
@@ -1108,6 +1302,7 @@
       "id": "rolling_log",
       "name": "复仇滚木",
       "name_en": "Rolling Log",
+      "rarity": "rare",
       "shape": "1x2",
       "shape_cells": [
         [
@@ -1141,6 +1336,7 @@
       "id": "toxic_spore_pod",
       "name": "毒刺孢子荚",
       "name_en": "Toxic Spore Pod",
+      "rarity": "epic",
       "stats": {
         "damage": 3.0,
         "hp": 5.0,
@@ -1162,6 +1358,7 @@
       "id": "martyr_thorns",
       "name": "殉道者荆棘",
       "name_en": "Martyr Thorns",
+      "rarity": "epic",
       "stats": {
         "bleed_base": 0.45,
         "bleed_duration": 4.0,
@@ -1186,6 +1383,7 @@
       "id": "triumph_blood_goblet",
       "name": "凯旋血杯",
       "name_en": "Triumph Blood Goblet",
+      "rarity": "epic",
       "stats": {
         "heal_amount": 24.0
       },
@@ -1203,6 +1401,7 @@
       "id": "quicksand_trap",
       "name": "流沙陷阱",
       "name_en": "Quicksand Trap",
+      "rarity": "rare",
       "shape": "2x2",
       "shape_cells": [
         [
@@ -1239,6 +1438,7 @@
       "id": "vulnerability_trap",
       "name": "易伤诅咒地毯",
       "name_en": "Vulnerability Trap",
+      "rarity": "epic",
       "shape": "1x2",
       "shape_cells": [
         [
@@ -1268,6 +1468,7 @@
       "id": "spike_mine_trap",
       "name": "尖刺地雷",
       "name_en": "Spike Mine Trap",
+      "rarity": "common",
       "shape": "1x1",
       "shape_cells": [
         [
@@ -1295,6 +1496,7 @@
       "id": "berserkers_armor",
       "name": "狂战士铠甲",
       "name_en": "Berserker's Armor",
+      "rarity": "legendary",
       "stats": {
         "armor_amount": 30.0,
         "trigger_threshold": 0.2
@@ -1304,6 +1506,168 @@
         "残血",
         "狂战",
         "防御"
+      ]
+    },
+    {
+      "category": "arena_fixture",
+      "combat_text": "弩机不再发射实体箭，而是向前投射出一道高能棱镜光束。敌方球接触光束时每秒受到持续伤害并大幅减速。",
+      "cost": 0.0,
+      "design_intent": "融合道具：弩机+棱镜导板。从点伤转化为区域持续压制。",
+      "id": "prism_ballista",
+      "name": "棱镜弩台",
+      "name_en": "Prism Ballista",
+      "rarity": "epic",
+      "shape": "2x2",
+      "shape_cells": [
+        [
+          0.0,
+          0.0
+        ],
+        [
+          1.0,
+          0.0
+        ],
+        [
+          0.0,
+          1.0
+        ],
+        [
+          1.0,
+          1.0
+        ]
+      ],
+      "stats": {
+        "beam_damage": 3.5,
+        "beam_duration": 4.0,
+        "beam_slow": 0.4,
+        "cooldown": 6.0
+      },
+      "tags": [
+        "建筑",
+        "光束",
+        "减速"
+      ]
+    },
+    {
+      "category": "arena_fixture",
+      "combat_text": "发射带有倒钩的弩箭，命中敌方球时造成高额伤害，并使其定身 1.5 秒且流血。",
+      "cost": 0.0,
+      "design_intent": "融合道具：弩机+狼牙夹。强化控制与后续伤害。",
+      "id": "trapping_ballista",
+      "name": "捕兽弩台",
+      "name_en": "Trapping Ballista",
+      "rarity": "epic",
+      "shape": "2x2",
+      "shape_cells": [
+        [
+          0.0,
+          0.0
+        ],
+        [
+          1.0,
+          0.0
+        ],
+        [
+          0.0,
+          1.0
+        ],
+        [
+          1.0,
+          1.0
+        ]
+      ],
+      "stats": {
+        "bind_duration": 1.5,
+        "bleed_damage": 8.0,
+        "cooldown": 3.5,
+        "damage": 15.0
+      },
+      "tags": [
+        "建筑",
+        "束缚",
+        "流血"
+      ]
+    },
+    {
+      "category": "arena_fixture",
+      "combat_text": "当敌方球靠近时，柱体会自动弹出带有蔷薇刺的藤蔓将其死死缠绕并造成流血。",
+      "cost": 0.0,
+      "design_intent": "融合道具：蔷薇刺环+狼牙夹。近距离强力定身防御塔。",
+      "id": "rose_trapping_pillar",
+      "name": "血棘绞柱",
+      "name_en": "Rose Trapping Pillar",
+      "rarity": "legendary",
+      "shape": "2x2",
+      "shape_cells": [
+        [
+          0.0,
+          0.0
+        ],
+        [
+          1.0,
+          0.0
+        ],
+        [
+          0.0,
+          1.0
+        ],
+        [
+          1.0,
+          1.0
+        ]
+      ],
+      "stats": {
+        "bind_duration": 2.2,
+        "bleed_damage": 12.0,
+        "cooldown": 5.0,
+        "trigger_radius": 140.0
+      },
+      "tags": [
+        "建筑",
+        "束缚",
+        "流血"
+      ]
+    },
+    {
+      "category": "arena_fixture",
+      "combat_text": "喷口释放的漆黑墨云带有远古诅咒。敌方球在云雾中不仅被减速沉默，受到的所有直接伤害提升 40%。",
+      "cost": 0.0,
+      "design_intent": "融合道具：乌墨喷口+易伤地毯。终极控制与增伤区域。",
+      "id": "dark_altar",
+      "name": "黑幕祭坛",
+      "name_en": "Dark Altar",
+      "rarity": "legendary",
+      "shape": "2x2",
+      "shape_cells": [
+        [
+          0.0,
+          0.0
+        ],
+        [
+          1.0,
+          0.0
+        ],
+        [
+          0.0,
+          1.0
+        ],
+        [
+          1.0,
+          1.0
+        ]
+      ],
+      "stats": {
+        "cloud_radius": 160.0,
+        "cooldown": 8.0,
+        "duration": 5.0,
+        "silence_duration": 1.2,
+        "slow_mult": 0.5,
+        "vulnerability_mult": 1.4
+      },
+      "tags": [
+        "建筑",
+        "诅咒",
+        "增伤"
       ]
     }
   ]

@@ -24,7 +24,7 @@ func _ready() -> void:
 	shape.shape = capsule
 	# Rotate capsule to be perpendicular to movement
 	shape.rotation = PI/2
-	add_child(shape)
+	add_child.call_deferred(shape)
 
 func setup_wave(dir: Vector2, team: int, dmg: float, speed: float, source: Ball) -> void:
 	velocity = dir.normalized() * speed
@@ -36,6 +36,16 @@ func setup_wave(dir: Vector2, team: int, dmg: float, speed: float, source: Ball)
 	modulate = Color(0.6, 0.9, 1.0) if team == 0 else Color(1.0, 0.6, 0.6)
 
 func _physics_process(delta: float) -> void:
+	# Homing logic from meta
+	if has_meta("homing_target") and is_instance_valid(get_meta("homing_target")):
+		var target = get_meta("homing_target")
+		if not target.get("is_dead", false):
+			var strength = float(get_meta("homing_strength", 2.0))
+			var current_speed = velocity.length()
+			var desired_velocity = (target.global_position - global_position).normalized() * current_speed
+			velocity = velocity.lerp(desired_velocity, delta * strength)
+			rotation = velocity.angle()
+
 	var movement: Vector2 = velocity * delta
 	position += movement
 	_travelled_distance += movement.length()
@@ -84,6 +94,12 @@ func _try_damage_target(target: Node) -> bool:
 	# Apply damage
 	if target.has_method("take_damage"):
 		target.take_damage(damage, attacker, false, true) # is_item_damage = true
+		
+		# Apply bleed if requested by meta
+		if has_meta("bleed_damage") and target.has_method("apply_gutted"):
+			var bleed = float(get_meta("bleed_damage"))
+			# 3 stacks, 3 seconds, etc.
+			target.apply_gutted(3, 3.0, bleed / 3.0, 0.2, 5)
 		
 		# Visual feedback
 		_spawn_hit_effect()

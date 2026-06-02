@@ -36,11 +36,96 @@ var pseudo_build_status_text: String = ""
 var pseudo_run_active: bool = false
 var pseudo_in_self_test: bool = false
 var pseudo_hover_item_id: String = ""
+var pseudo_hover_inventory_id: String = ""
 var pseudo_tooltip_panel: PanelContainer = null
 var pseudo_tooltip_body_label: Label = null
 var _pseudo_placement_preview_node: Node2D = null
 var _pseudo_grid_cell_size: float = 32.0
 var _pseudo_grid_container: GridContainer = null
+var _pseudo_equipment_buttons: Dictionary = {} # inventory_id -> Button
+
+var hole_down_shader: Shader = preload("res://shaders/hole_down_block.gdshader")
+
+# Mapping of item_id to shader parameters for obstacles
+const FIXTURE_STYLE_CONFIGS = {
+	"oak_rebound_clamp": {
+		"base_color": Color(0.55, 0.42, 0.28), # Wood Brown
+		"dot_color": Color(0.45, 0.35, 0.22),
+		"dot_density": 3.0,
+		"dot_size": 0.35,
+		"show_screws": false
+	},
+	"spark_rail": {
+		"base_color": Color(0.95, 0.85, 0.2), # Electric Yellow
+		"dot_color": Color(1.0, 0.95, 0.6),
+		"dot_density": 4.0,
+		"dot_size": 0.25,
+		"show_screws": true
+	},
+	"mossy_coldwell": {
+		"base_color": Color(0.25, 0.55, 0.45), # Moss Green
+		"dot_color": Color(0.15, 0.35, 0.25),
+		"dot_density": 3.0,
+		"dot_size": 0.4,
+		"show_screws": false
+	},
+	"coin_ladybug": {
+		"base_color": Color(0.85, 0.15, 0.15), # Ladybug Red
+		"dot_color": Color(0.1, 0.1, 0.1), # Black dots
+		"dot_density": 2.5,
+		"dot_size": 0.3,
+		"show_screws": false
+	},
+	"inkjet_nozzle": {
+		"base_color": Color(0.15, 0.12, 0.18), # Ink Purple-Black
+		"dot_color": Color(0.25, 0.2, 0.35),
+		"dot_density": 4.0,
+		"dot_size": 0.2,
+		"show_screws": true
+	},
+	"rose_thorn_collar": {
+		"base_color": Color(0.65, 0.05, 0.15), # Deep Rose Red
+		"dot_color": Color(0.45, 0.02, 0.08),
+		"dot_density": 3.5,
+		"dot_size": 0.3,
+		"show_screws": false
+	},
+	"marble_firework_box": {
+		"base_color": Color(0.95, 0.55, 0.15), # Firework Orange
+		"dot_color": Color(1.0, 0.85, 0.45),
+		"dot_density": 3.0,
+		"dot_size": 0.35,
+		"show_screws": true
+	},
+	"hungry_furnace": {
+		"base_color": Color(0.45, 0.12, 0.08), # Furnace Dark Red
+		"dot_color": Color(0.95, 0.35, 0.1), # Fire dots
+		"dot_density": 2.5,
+		"dot_size": 0.45,
+		"show_screws": true
+	},
+	"pocket_orbit_gate": {
+		"base_color": Color(0.12, 0.18, 0.45), # Cosmic Blue
+		"dot_color": Color(0.45, 0.65, 1.0), # Star dots
+		"dot_density": 5.0,
+		"dot_size": 0.2,
+		"show_screws": false
+	},
+	"castle_ballista": {
+		"base_color": Color(0.45, 0.45, 0.48), # Stone Grey
+		"dot_color": Color(0.35, 0.35, 0.38),
+		"dot_density": 2.0,
+		"dot_size": 0.25,
+		"show_screws": true
+	},
+	"sandworm_maw": {
+		"base_color": Color(0.76, 0.6, 0.42), # Sand Brown
+		"dot_color": Color(0.5, 0.35, 0.2), # Deep sand
+		"dot_density": 4.0,
+		"dot_size": 0.3,
+		"show_screws": false
+	}
+}
 
 var rolling_log_projectile_script: GDScript = preload("res://scripts/projectiles/rolling_log.gd")
 
@@ -770,7 +855,7 @@ func _open_data_editor(data: Dictionary, type: String, container: VBoxContainer,
 	grid.add_theme_constant_override("v_separation", 10)
 	container.add_child(grid)
 
-	var inputs: Dictionary = {} # Stores LineEdit/TextEdit -> { "key": String, "dict": Dictionary }
+	var inputs: Dictionary = {} # Stores LineEdit/TextEdit/OptionButton -> { "key": String, "dict": Dictionary }
 
 	var add_input_fields = func add_fields(target_dict: Dictionary, parent_container: GridContainer, prefix: String = ""):
 		for key in target_dict.keys():
@@ -785,11 +870,26 @@ func _open_data_editor(data: Dictionary, type: String, container: VBoxContainer,
 				_style_label(lbl, 14, UI_MUTED_TEXT_COLOR)
 				parent_container.add_child(lbl)
 				
-				var line_edit = LineEdit.new()
-				line_edit.text = str(val)
-				line_edit.custom_minimum_size = Vector2(120, 30)
-				parent_container.add_child(line_edit)
-				inputs[line_edit] = {"key": key, "dict": target_dict}
+				if key == "rarity":
+					var opt = OptionButton.new()
+					var rarities = ["common", "rare", "epic", "legendary", "mythic"]
+					for r in rarities:
+						opt.add_item(r)
+					
+					var current_rarity = str(val).to_lower()
+					var idx = rarities.find(current_rarity)
+					if idx != -1:
+						opt.selected = idx
+					
+					opt.custom_minimum_size = Vector2(120, 30)
+					parent_container.add_child(opt)
+					inputs[opt] = {"key": key, "dict": target_dict}
+				else:
+					var line_edit = LineEdit.new()
+					line_edit.text = str(val)
+					line_edit.custom_minimum_size = Vector2(120, 30)
+					parent_container.add_child(line_edit)
+					inputs[line_edit] = {"key": key, "dict": target_dict}
 
 	# Add top-level fields (like cost)
 	add_input_fields.call(data, grid)
@@ -830,7 +930,9 @@ func _open_data_editor(data: Dictionary, type: String, container: VBoxContainer,
 			
 			var original_val = target_dict[key]
 			var new_val
-			if typeof(original_val) == TYPE_FLOAT:
+			if edit is OptionButton:
+				new_val = edit.get_item_text(edit.selected)
+			elif typeof(original_val) == TYPE_FLOAT:
 				new_val = float(edit.text)
 			elif typeof(original_val) == TYPE_INT:
 				new_val = int(edit.text)
@@ -963,6 +1065,8 @@ func _build_reward_selection_ui(choices: Array) -> void:
 		cards.add_child(button)
 
 func _build_shop_build_ui() -> void:
+	_clear_pseudo_placement_preview()
+	_draw_fusion_lines()
 	_free_menu()
 	menu_node = Control.new()
 	menu_node.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -1129,7 +1233,8 @@ func _build_shop_build_ui() -> void:
 		entry_button.mouse_entered.connect(_set_pseudo_hover_item.bind(item_id))
 		entry_button.mouse_exited.connect(_clear_pseudo_hover_item)
 		
-		var accent := UI_COLOR_HERO_MOD if str(item_def.get("category", "")) == "hero_mod" else (UI_COLOR_HERO_BALL if str(item_def.get("category", "")) == "hero_ball" else UI_COLOR_ARENA_FIXTURE)
+		var rarity := str(item_def.get("rarity", "common"))
+		var accent := _get_rarity_color(rarity)
 		_style_button(entry_button, accent)
 		row.add_child(entry_button)
 
@@ -1185,9 +1290,19 @@ func _build_shop_build_ui() -> void:
 			var cell_button = Button.new()
 			cell_button.custom_minimum_size = Vector2(cell_width, cell_height)
 			cell_button.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-			var unlocked := pseudo_run_state.player_board.is_cell_unlocked(cell)
+			var unlocked: bool = pseudo_run_state.player_board.is_cell_unlocked(cell)
 			cell_button.text = _get_pseudo_board_cell_label(cell)
 			cell_button.pressed.connect(_on_pseudo_board_cell_pressed.bind(cell))
+			cell_button.gui_input.connect(func(event):
+				if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_RIGHT:
+					var entry: Dictionary = pseudo_run_state.player_board.get_entry_at(cell)
+					if not entry.is_empty():
+						var inv_id: String = str(entry.get("inventory_id", ""))
+						if pseudo_run_state.toggle_item_lock(inv_id):
+							var locked: bool = pseudo_run_state.is_item_locked(inv_id)
+							pseudo_build_status_text = "已%s融合锁。" % ("开启" if locked else "解除")
+							_build_shop_build_ui()
+			)
 			cell_button.mouse_entered.connect(_on_pseudo_board_cell_hovered.bind(cell))
 			cell_button.mouse_exited.connect(_clear_pseudo_hover_item)
 			if unlocked:
@@ -1253,6 +1368,8 @@ func _build_shop_build_ui() -> void:
 	var current_hero = pseudo_run_state.roster[selected_roster_index] if selected_roster_index < pseudo_run_state.roster.size() else {}
 	var equipped_items: Array = current_hero.get("equipped_items", [])
 	
+	_pseudo_equipment_buttons.clear() # Clear before refilling
+
 	if equipped_items.is_empty():
 		var empty_equip = Label.new()
 		empty_equip.text = "暂无已装备道具"
@@ -1268,10 +1385,24 @@ func _build_shop_build_ui() -> void:
 			equipped_button.custom_minimum_size = Vector2(0, int(round(42.0 * compact_scale)))
 			equipped_button.text = _build_pseudo_inventory_item_text(equipped_entry, equipped_def, true)
 			equipped_button.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-			equipped_button.pressed.connect(_on_pseudo_equipped_item_pressed.bind(str(equipped_entry.get("inventory_id", ""))))
-			equipped_button.mouse_entered.connect(_set_pseudo_hover_item.bind(equipped_item_id))
+			var inv_id := str(equipped_entry.get("inventory_id", ""))
+			
+			_pseudo_equipment_buttons[inv_id] = equipped_button # Fill the map
+			
+			equipped_button.pressed.connect(_on_pseudo_equipped_item_pressed.bind(inv_id))
+			equipped_button.gui_input.connect(func(event):
+				if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_RIGHT:
+					if pseudo_run_state.toggle_item_lock(inv_id):
+						var locked: bool = pseudo_run_state.is_item_locked(inv_id)
+						pseudo_build_status_text = "已%s融合锁。" % ("开启" if locked else "解除")
+						_build_shop_build_ui()
+			)
+			equipped_button.mouse_entered.connect(_set_pseudo_hover_item.bind(equipped_item_id, inv_id))
 			equipped_button.mouse_exited.connect(_clear_pseudo_hover_item)
-			_style_button(equipped_button, UI_COLOR_HERO_MOD)
+			var rarity := str(equipped_def.get("rarity", "common"))
+			_style_button(equipped_button, _get_rarity_color(rarity))
+			if pseudo_run_state.is_item_locked(inv_id):
+				equipped_button.text += " (已锁)"
 			side_root.add_child(equipped_button)
 
 	var backpack_title = Label.new()
@@ -1300,14 +1431,25 @@ func _build_shop_build_ui() -> void:
 			backpack_button.custom_minimum_size = Vector2(0, int(round(44.0 * compact_scale)))
 			backpack_button.text = _build_pseudo_inventory_item_text(backpack_entry, backpack_def, false)
 			backpack_button.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-			backpack_button.pressed.connect(_on_pseudo_backpack_item_pressed.bind(str(backpack_entry.get("inventory_id", ""))))
-			backpack_button.mouse_entered.connect(_set_pseudo_hover_item.bind(backpack_item_id))
+			var inv_id := str(backpack_entry.get("inventory_id", ""))
+			backpack_button.pressed.connect(_on_pseudo_backpack_item_pressed.bind(inv_id))
+			backpack_button.gui_input.connect(func(event):
+				if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_RIGHT:
+					if pseudo_run_state.toggle_item_lock(inv_id):
+						var locked: bool = pseudo_run_state.is_item_locked(inv_id)
+						pseudo_build_status_text = "已%s融合锁。" % ("开启" if locked else "解除")
+						_build_shop_build_ui()
+			)
+			backpack_button.mouse_entered.connect(_set_pseudo_hover_item.bind(backpack_item_id, inv_id))
 			backpack_button.mouse_exited.connect(_clear_pseudo_hover_item)
 			
-			var is_selected := str(backpack_entry.get("inventory_id", "")) == pseudo_pending_shop_entry_id
-			var accent_base := UI_COLOR_HERO_MOD if str(backpack_def.get("category", "")) == "hero_mod" else (UI_COLOR_HERO_BALL if str(backpack_def.get("category", "")) == "hero_ball" else UI_COLOR_ARENA_FIXTURE)
+			var is_selected := inv_id == pseudo_pending_shop_entry_id
+			var rarity := str(backpack_def.get("rarity", "common"))
+			var accent_base := _get_rarity_color(rarity)
 			var accent := accent_base.lightened(0.3) if is_selected else accent_base
 			_style_button(backpack_button, accent)
+			if pseudo_run_state.is_item_locked(inv_id):
+				backpack_button.text += " (已锁)"
 			row.add_child(backpack_button)
 			
 			var sell_button = Button.new()
@@ -1324,6 +1466,24 @@ func _build_shop_build_ui() -> void:
 	menu_node.add_child(_pseudo_placement_preview_node)
 	_update_pseudo_placement_preview()
 
+func _get_rarity_color(rarity: String) -> Color:
+	match rarity:
+		"common": return Color(0.7, 0.7, 0.7)
+		"rare": return Color(0.2, 0.6, 1.0)
+		"epic": return Color(0.7, 0.3, 1.0)
+		"legendary": return Color(1.0, 0.6, 0.2)
+		"mythic": return Color(1.0, 0.2, 0.2)
+		_: return Color(0.5, 0.5, 0.5)
+
+func _get_rarity_name(rarity: String) -> String:
+	match rarity:
+		"common": return "基础" if current_language == "zh" else "Common"
+		"rare": return "稀有" if current_language == "zh" else "Rare"
+		"epic": return "史诗" if current_language == "zh" else "Epic"
+		"legendary": return "传说" if current_language == "zh" else "Legendary"
+		"mythic": return "神话" if current_language == "zh" else "Mythic"
+		_: return "未知" if current_language == "zh" else "Unknown"
+
 func _build_pseudo_shop_entry_text(entry: Dictionary, item_def: Dictionary) -> String:
 	if bool(entry.get("sold", false)):
 		return "已售出"
@@ -1331,14 +1491,19 @@ func _build_pseudo_shop_entry_text(entry: Dictionary, item_def: Dictionary) -> S
 		return "未知道具"
 	var tag_text := ", ".join(PackedStringArray(item_def.get("tags", [])))
 	var category := str(item_def.get("category", ""))
+	var rarity := str(item_def.get("rarity", "common"))
+	var rarity_name := _get_rarity_name(rarity)
+	
 	if category == "hero_mod":
-		return "%s\n%d金\n%s" % [
+		return "[%s] %s\n%d金\n%s" % [
+			rarity_name,
 			str(item_def.get("name", "道具")),
 			int(item_def.get("cost", 0)),
 			tag_text,
 		]
 	else:
-		return "%s\n%s  %d金\n%s" % [
+		return "[%s] %s\n%s  %d金\n%s" % [
+			rarity_name,
 			str(item_def.get("name", "道具")),
 			str(item_def.get("shape", "?")),
 			int(item_def.get("cost", 0)),
@@ -1350,20 +1515,73 @@ func _build_pseudo_inventory_item_text(entry: Dictionary, item_def: Dictionary, 
 		return "未知道具"
 	var prefix := "已装备" if equipped else "背包"
 	var category := str(item_def.get("category", ""))
+	var rarity := str(item_def.get("rarity", "common"))
+	var rarity_name := _get_rarity_name(rarity)
 	var suffix := "点击卸下" if equipped else ("点击装备" if category == "hero_mod" else "点击选中")
 	if category == "hero_mod":
-		return "%s\n%s\n%s" % [
+		return "%s [%s]\n%s\n%s" % [
 			prefix,
+			rarity_name,
 			str(item_def.get("name", "道具")),
 			suffix,
 		]
 	else:
-		return "%s | %s\n%s\n%s" % [
+		return "%s [%s] | %s\n%s\n%s" % [
 			prefix,
+			rarity_name,
 			str(item_def.get("shape", "?")),
 			str(item_def.get("name", "道具")),
 			suffix,
 		]
+
+func _clear_pseudo_placement_preview() -> void:
+	if _pseudo_placement_preview_node != null and is_instance_valid(_pseudo_placement_preview_node):
+		for child in _pseudo_placement_preview_node.get_children():
+			child.queue_free()
+
+func _draw_fusion_lines() -> void:
+	# Clear old lines
+	if menu_node == null or not is_instance_valid(menu_node):
+		return
+		
+	for child in menu_node.get_children():
+		if child.name.begins_with("fusion_line_"):
+			child.queue_free()
+			
+	if state != State.SHOP_BUILD or _pseudo_grid_container == null:
+		return
+		
+	var opportunities = pseudo_run_state.get_all_fusion_opportunities()
+	var cell_size: float = _pseudo_grid_cell_size
+	var board_origin_node: Control = _pseudo_grid_container.get_child(0) as Control
+	if board_origin_node == null: return
+	var top_left: Vector2 = board_origin_node.global_position
+
+	for i in range(opportunities.size()):
+		var opt = opportunities[i]
+		var line = Line2D.new()
+		line.name = "fusion_line_%d" % i
+		line.width = 4.0
+		line.default_color = Color(1.0, 0.84, 0.0, 0.6) # Gold
+		
+		if opt.type == "board":
+			var start_p = top_left + Vector2(opt.left_pos) * (cell_size + 1.0) + Vector2(cell_size/2.0, cell_size/2.0)
+			var end_p = top_left + Vector2(opt.right_pos) * (cell_size + 1.0) + Vector2(cell_size/2.0, cell_size/2.0)
+			line.add_point(start_p)
+			line.add_point(end_p)
+		elif opt.type == "roster":
+			# Only draw if the opportunity belongs to the currently selected hero
+			if opt.hero_idx == selected_roster_index:
+				var btn_a = _pseudo_equipment_buttons.get(opt.inv_a)
+				var btn_b = _pseudo_equipment_buttons.get(opt.inv_b)
+				if btn_a and btn_b and is_instance_valid(btn_a) and is_instance_valid(btn_b):
+					# Connect center of buttons
+					line.add_point(btn_a.global_position + btn_a.size / 2.0)
+					line.add_point(btn_b.global_position + btn_b.size / 2.0)
+		
+		if line.get_point_count() >= 2:
+			line.z_index = 45
+			menu_node.add_child(line)
 
 func _get_pseudo_tooltip_text() -> String:
 	if pseudo_hover_item_id == "":
@@ -1374,8 +1592,13 @@ func _get_pseudo_tooltip_text() -> String:
 	var tags := PackedStringArray(item_def.get("tags", []))
 	var tag_text := "无标签" if tags.is_empty() else ", ".join(tags)
 	var category := str(item_def.get("category", ""))
+	var rarity := str(item_def.get("rarity", "common"))
+	var rarity_name := _get_rarity_name(rarity)
+	
+	var body_text := ""
 	if category == "hero_mod":
-		return "%s\n%s\n价格：%d\n标签：%s\n\n效果：%s\n\n设计意图：%s" % [
+		body_text = "[%s] %s\n%s\n价格：%d\n标签：%s\n\n效果：%s\n\n设计意图：%s" % [
+			rarity_name,
 			str(item_def.get("name", "道具")),
 			_get_pseudo_item_category_text(category),
 			int(item_def.get("cost", 0)),
@@ -1384,7 +1607,8 @@ func _get_pseudo_tooltip_text() -> String:
 			str(item_def.get("design_intent", "暂无设计意图说明。")),
 		]
 	else:
-		return "%s\n%s\n形状：%s   价格：%d\n标签：%s\n\n效果：%s\n\n设计意图：%s" % [
+		body_text = "[%s] %s\n%s\n形状：%s   价格：%d\n标签：%s\n\n效果：%s\n\n设计意图：%s" % [
+			rarity_name,
 			str(item_def.get("name", "道具")),
 			_get_pseudo_item_category_text(category),
 			str(item_def.get("shape", "?")),
@@ -1393,6 +1617,78 @@ func _get_pseudo_tooltip_text() -> String:
 			str(item_def.get("combat_text", "暂无局内效果说明。")),
 			str(item_def.get("design_intent", "暂无设计意图说明。")),
 		]
+		
+	# Check for potential fusion recipes with the hovered item
+	if pseudo_hover_item_id != "":
+		var potential_partners: Array[String] = []
+		
+		# 1. Shop items (unsold)
+		for shop_entry in pseudo_run_state.shop_entries:
+			if not bool(shop_entry.get("sold", false)):
+				var sid = str(shop_entry.get("item_id", ""))
+				# If we're hovering a shop item, don't count itself as a partner unless there's another one
+				if pseudo_hover_inventory_id == "" and sid == pseudo_hover_item_id:
+					# This is tricky since shop entries don't have inventory_ids yet. 
+					# Let's just collect all IDs and we'll handle self-fusion correctly.
+					pass
+				potential_partners.append(sid)
+				
+		# 2. Backpack items
+		for bp_entry in pseudo_run_state.backpack_items:
+			if str(bp_entry.get("inventory_id", "")) != pseudo_hover_inventory_id:
+				potential_partners.append(str(bp_entry.get("item_id", "")))
+				
+		# 3. Board items
+		for board_entry in pseudo_run_state.player_board.placed_items:
+			if str(board_entry.get("inventory_id", "")) != pseudo_hover_inventory_id:
+				potential_partners.append(str(board_entry.get("item_id", "")))
+				
+		# 4. Roster items
+		for hero in pseudo_run_state.roster:
+			var equipped = hero.get("equipped_items", [])
+			for eq in equipped:
+				if str(eq.get("inventory_id", "")) != pseudo_hover_inventory_id:
+					potential_partners.append(str(eq.get("item_id", "")))
+
+		# Deduplicate and check recipes
+		var found_recipes := {} # partner_id -> output_id
+		for partner_id in potential_partners:
+			if partner_id == "": continue
+			var ids = [pseudo_hover_item_id, partner_id]
+			ids.sort()
+			var recipe_key = "%s+%s" % [ids[0], ids[1]]
+			var output_id = pseudo_run_state.player_board.FUSION_RECIPES.get(recipe_key, "")
+			if output_id != "":
+				found_recipes[partner_id] = output_id
+				
+		if not found_recipes.is_empty():
+			body_text += "\n\n✨ [融合配方]"
+			for partner_id in found_recipes:
+				var partner_def = ItemCatalog.get_item(partner_id)
+				var output_def = ItemCatalog.get_item(found_recipes[partner_id])
+				body_text += "\n可与 [%s] 融合 ➔ %s" % [
+					str(partner_def.get("name", "素材")),
+					str(output_def.get("name", "新道具"))
+				]
+
+	return body_text
+
+func _get_item_id_from_inventory(inv_id: String) -> String:
+	# Search board
+	for entry in pseudo_run_state.player_board.placed_items:
+		if str(entry.get("inventory_id", "")) == inv_id:
+			return str(entry.get("item_id", ""))
+	# Search backpack
+	for entry in pseudo_run_state.backpack_items:
+		if str(entry.get("inventory_id", "")) == inv_id:
+			return str(entry.get("item_id", ""))
+	# Search roster
+	for hero in pseudo_run_state.roster:
+		var equipped = hero.get("equipped_items", [])
+		for eq in equipped:
+			if str(eq.get("inventory_id", "")) == inv_id:
+				return str(eq.get("item_id", ""))
+	return ""
 
 func _get_pseudo_item_category_text(category: String) -> String:
 	match category:
@@ -1407,8 +1703,9 @@ func _get_pseudo_item_category_text(category: String) -> String:
 		_:
 			return "类型：未分类道具"
 
-func _set_pseudo_hover_item(item_id: String) -> void:
+func _set_pseudo_hover_item(item_id: String, inventory_id: String = "") -> void:
 	pseudo_hover_item_id = item_id
+	pseudo_hover_inventory_id = inventory_id
 	_refresh_pseudo_tooltip_label()
 
 func _update_pseudo_placement_preview() -> void:
@@ -1453,27 +1750,32 @@ func _update_pseudo_placement_preview() -> void:
 	var tint: Color = Color(0.42, 0.72, 0.92, 0.6) if can_place else Color(0.92, 0.32, 0.32, 0.6)
 	var glow: Color = Color(0.62, 0.82, 1.0, 0.8) if can_place else Color(1.0, 0.52, 0.52, 0.8)
 	
-	_build_composite_visual_from_cells(_pseudo_placement_preview_node, preview_cells, cell_size, tint, glow)
+	_build_composite_visual_from_cells(_pseudo_placement_preview_node, preview_cells, cell_size, tint, glow, item_id)
 
 func _clear_pseudo_hover_item() -> void:
 	pseudo_hover_item_id = ""
+	pseudo_hover_inventory_id = ""
 	pseudo_hovered_board_cell = Vector2i(-1, -1)
 	_update_pseudo_placement_preview()
+	_draw_fusion_lines()
 	_refresh_pseudo_tooltip_label()
 
 func _on_pseudo_board_cell_hovered(cell: Vector2i) -> void:
 	pseudo_hovered_board_cell = cell
 	_update_pseudo_placement_preview()
+	_draw_fusion_lines()
 	if not pseudo_run_state.player_board.is_cell_unlocked(cell):
 		pseudo_hover_item_id = ""
 		_refresh_pseudo_tooltip_label()
 		return
-	var entry := pseudo_run_state.player_board.get_entry_at(cell)
+	var entry: Dictionary = pseudo_run_state.player_board.get_entry_at(cell)
 	if entry.is_empty():
 		pseudo_hover_item_id = ""
+		pseudo_hover_inventory_id = ""
 		_refresh_pseudo_tooltip_label()
 		return
 	pseudo_hover_item_id = str(entry.get("item_id", ""))
+	pseudo_hover_inventory_id = str(entry.get("inventory_id", ""))
 	_refresh_pseudo_tooltip_label()
 
 func _refresh_pseudo_tooltip_label() -> void:
@@ -1513,7 +1815,7 @@ func _position_pseudo_hover_tooltip() -> void:
 
 func _get_pseudo_build_status_label() -> String:
 	if pseudo_pending_shop_entry_id != "":
-		var entry := pseudo_run_state.get_backpack_item(pseudo_pending_shop_entry_id)
+		var entry: Dictionary = pseudo_run_state.get_backpack_item(pseudo_pending_shop_entry_id)
 		var item_def := ItemCatalog.get_item(str(entry.get("item_id", "")))
 		if not item_def.is_empty():
 			return "已选中：%s  |  当前旋转：%d  |  环境件点击地块放置，按 Q/E 或 R 旋转，按 Esc 取消选中" % [
@@ -1650,7 +1952,7 @@ func _on_pseudo_reroll_pressed() -> void:
 	_build_shop_build_ui()
 
 func _on_pseudo_shop_entry_pressed(entry_id: String) -> void:
-	var entry := pseudo_shop_system.get_entry(pseudo_run_state, entry_id)
+	var entry: Dictionary = pseudo_shop_system.get_entry(pseudo_run_state, entry_id)
 	if entry.is_empty() or bool(entry.get("sold", false)):
 		return
 	var item_def := ItemCatalog.get_item(str(entry.get("item_id", "")))
@@ -1664,7 +1966,7 @@ func _on_pseudo_shop_entry_pressed(entry_id: String) -> void:
 		_build_shop_build_ui()
 		return
 	pseudo_shop_system.mark_entry_sold(pseudo_run_state, entry_id)
-	var inventory_id := pseudo_run_state.add_item_to_backpack(str(item_def.get("id", "")))
+	var inventory_id: String = pseudo_run_state.add_item_to_backpack(str(item_def.get("id", "")))
 	pseudo_pending_shop_entry_id = inventory_id if str(item_def.get("category", "")) == "arena_fixture" else ""
 	pseudo_pending_rotation = 0
 	_update_pseudo_placement_preview()
@@ -1672,7 +1974,7 @@ func _on_pseudo_shop_entry_pressed(entry_id: String) -> void:
 	_build_shop_build_ui()
 
 func _on_pseudo_lock_toggled(entry_id: String) -> void:
-	var next_locked := not pseudo_run_state.is_entry_locked(entry_id)
+	var next_locked: bool = not pseudo_run_state.is_entry_locked(entry_id)
 	pseudo_run_state.set_entry_locked(entry_id, next_locked)
 	pseudo_build_status_text = "已锁定商店条目。" if next_locked else "已取消锁定。"
 	_build_shop_build_ui()
@@ -1685,7 +1987,7 @@ func _rotate_pending_pseudo_item(dir_val: int = 1) -> void:
 	_update_pseudo_placement_preview()
 
 func _on_pseudo_backpack_item_pressed(inventory_id: String) -> void:
-	var entry := pseudo_run_state.get_backpack_item(inventory_id)
+	var entry: Dictionary = pseudo_run_state.get_backpack_item(inventory_id)
 	if entry.is_empty():
 		return
 	var item_def := ItemCatalog.get_item(str(entry.get("item_id", "")))
@@ -1717,7 +2019,7 @@ func _on_pseudo_backpack_item_pressed(inventory_id: String) -> void:
 	_build_shop_build_ui()
 
 func _on_pseudo_equipped_item_pressed(inventory_id: String) -> void:
-	var entry := pseudo_run_state.unequip_hero_item(inventory_id, selected_roster_index)
+	var entry: Dictionary = pseudo_run_state.unequip_hero_item(inventory_id, selected_roster_index)
 	if entry.is_empty():
 		return
 	var item_def := ItemCatalog.get_item(str(entry.get("item_id", "")))
@@ -1725,7 +2027,7 @@ func _on_pseudo_equipped_item_pressed(inventory_id: String) -> void:
 	_build_shop_build_ui()
 
 func _on_pseudo_sell_pressed(inventory_id: String) -> void:
-	var entry := pseudo_run_state.get_backpack_item(inventory_id)
+	var entry: Dictionary = pseudo_run_state.get_backpack_item(inventory_id)
 	if entry.is_empty():
 		return
 	var item_def := ItemCatalog.get_item(str(entry.get("item_id", "")))
@@ -1737,6 +2039,7 @@ func _on_pseudo_sell_pressed(inventory_id: String) -> void:
 	_build_shop_build_ui()
 
 func _on_pseudo_board_cell_pressed(cell: Vector2i) -> void:
+	_draw_fusion_lines()
 	if pseudo_pending_shop_entry_id != "":
 		var entry := pseudo_run_state.get_backpack_item(pseudo_pending_shop_entry_id)
 		var item_id := str(entry.get("item_id", ""))
@@ -2152,6 +2455,18 @@ func _spawn_pseudo_fixture_from_plan(fixture_plan: Dictionary) -> void:
 	if item_id == "castle_ballista":
 		body.set_script(load("res://scripts/castle_ballista.gd"))
 		body.call("setup_ballista", item_def, team_id, avg_center)
+	elif item_id == "prism_ballista":
+		body.set_script(load("res://scripts/prism_ballista.gd"))
+		body.call("setup_fixture", item_def, team_id, avg_center)
+	elif item_id == "trapping_ballista":
+		body.set_script(load("res://scripts/trapping_ballista.gd"))
+		body.call("setup_ballista", item_def, team_id, avg_center)
+	elif item_id == "rose_trapping_pillar":
+		body.set_script(load("res://scripts/rose_trapping_pillar.gd"))
+		body.call("setup_fixture", item_def, team_id, avg_center)
+	elif item_id == "dark_altar":
+		body.set_script(load("res://scripts/dark_altar.gd"))
+		body.call("setup_fixture", item_def, team_id, avg_center)
 
 	var tint := Color(0.42, 0.72, 0.92, 0.92) if team_id == 0 else Color(0.94, 0.46, 0.46, 0.92)
 	var glow := tint.lightened(0.28)
@@ -2164,7 +2479,7 @@ func _spawn_pseudo_fixture_from_plan(fixture_plan: Dictionary) -> void:
 	var local_cells := _fixture_plan_to_local_cells(shape_cells, origin_cell, anchor, fixture_plan.get("mirror_x", false))
 
 	# Visuals and collision are both generated from the same local grid cells.
-	_build_composite_visual_from_cells(body, local_cells, CombatDirector.GRID_CELL_SIZE.x, tint, glow)
+	_build_composite_visual_from_cells(body, local_cells, CombatDirector.GRID_CELL_SIZE.x, tint, glow, item_id)
 
 	# Apply collision generation from the same local grid cells.
 	_build_collision_shapes_from_cells(body, local_cells, CombatDirector.GRID_CELL_SIZE.x)
@@ -2204,7 +2519,7 @@ func _spawn_floor_tile_logic(fixture_plan: Dictionary) -> void:
 	var area = Area2D.new()
 	area.position = Vector2.ZERO
 	area.collision_layer = 0
-	area.collision_mask = 1 # Balls
+	area.collision_mask = 1 | 8 # Balls and Projectiles
 	
 	area.add_to_group("pseudo_floor_tile")
 	area.set_meta("item_id", item_id)
@@ -2228,7 +2543,7 @@ func _spawn_floor_tile_logic(fixture_plan: Dictionary) -> void:
 
 	var local_cells := _fixture_plan_to_local_cells(shape_cells, origin_cell, anchor, fixture_plan.get("mirror_x", false))
 
-	_build_composite_visual_from_cells(area, local_cells, CombatDirector.GRID_CELL_SIZE.x, tint, glow)
+	_build_composite_visual_from_cells(area, local_cells, CombatDirector.GRID_CELL_SIZE.x, tint, glow, item_id)
 	_build_collision_shapes_from_cells(area, local_cells, CombatDirector.GRID_CELL_SIZE.x)
 	
 	# Add direction indicator for testing (only for directional tiles)
@@ -2308,6 +2623,39 @@ func _spawn_floor_tile_logic(fixture_plan: Dictionary) -> void:
 				# One-time use: Remove the mine
 				area.queue_free()
 		)
+	elif item_id == "prism_guide":
+		var stats = item_def.get("stats", {})
+		var homing_strength = float(stats.get("homing_strength", 2.5))
+		area.area_entered.connect(func(other):
+			if other.is_in_group("projectiles"):
+				# Projectiles should have a source_ball meta or property
+				var source_ball = other.get("source_ball")
+				
+				# Find nearest enemy ball
+				var target = null
+				var min_dist = 999999.0
+				for b in balls:
+					if is_instance_valid(b) and not b.is_dead:
+						# Only target enemies
+						if source_ball and b.team_id == source_ball.team_id:
+							continue
+						
+						var dist = other.global_position.distance_to(b.global_position)
+						if dist < min_dist:
+							min_dist = dist
+							target = b
+				
+				if target:
+					other.set_meta("homing_target", target)
+					other.set_meta("homing_strength", homing_strength)
+					
+					# Visual feedback: subtle flash
+					if other.has_method("queue_redraw"):
+						other.queue_redraw()
+		)
+	elif item_id == "sandworm_maw":
+		area.set_script(load("res://scripts/sandworm_maw.gd"))
+		area.call("setup_fixture", item_def, team_id, avg_center)
 	elif item_id == "gravity_anchor":
 		var stats = item_def.get("stats", {})
 		area.set_meta("next_trigger_time", 0.0)
@@ -2452,12 +2800,18 @@ func _build_collision_shapes_from_cells(body: Node2D, cells: Array, cell_size: f
 		if left and up and not up_left:
 			body.add_child(make_fillet.call(center + Vector2(-r, -r), -1.0, -1.0))
 
-func _build_composite_visual_from_cells(body: Node2D, cells: Array, cell_size: float, tint: Color, glow: Color) -> void:
+func _build_composite_visual_from_cells(body: Node2D, cells: Array, cell_size: float, tint: Color, glow: Color, item_id: String = "") -> void:
 	var visual_root := Node2D.new()
 	visual_root.modulate = Color(1.0, 1.0, 1.0, tint.a)
 	body.add_child(visual_root)
 	var fill_tint := Color(tint.r, tint.g, tint.b, 1.0)
 	var outline_glow := Color(glow.r, glow.g, glow.b, 1.0)
+	
+	# Use specific colors for arena fixtures if configured, otherwise use tint
+	var final_fill_color := fill_tint
+	if item_id != "" and FIXTURE_STYLE_CONFIGS.has(item_id):
+		final_fill_color = FIXTURE_STYLE_CONFIGS[item_id].get("base_color", fill_tint)
+
 	var r := cell_size / 2.0
 	var cell_set := {}
 	for pos in cells:
@@ -2500,7 +2854,7 @@ func _build_composite_visual_from_cells(body: Node2D, cells: Array, cell_size: f
 		if polygon.size() < 3:
 			continue
 		var fill := Polygon2D.new()
-		fill.color = fill_tint
+		fill.color = final_fill_color
 		fill.polygon = polygon
 		visual_root.add_child(fill)
 		_add_outline_loop(visual_root, polygon, outline_glow)
@@ -2588,7 +2942,7 @@ func _return_from_pseudo_match() -> void:
 	pseudo_in_self_test = false
 	_cleanup_finished_match()
 	var previous_status := pseudo_build_status_text
-	var payout := pseudo_run_state.begin_shop_round()
+	var payout: int = pseudo_run_state.begin_shop_round()
 	pseudo_shop_system.refill_shop(pseudo_run_state)
 	var status_parts: PackedStringArray = []
 	if previous_status != "":
@@ -4117,8 +4471,8 @@ func _build_ball_detailed_stats(ball: Ball) -> String:
 
 func _update_stats() -> void:
 	if state == State.SHOP_BUILD and pseudo_run_active:
-		var placed_count := pseudo_run_state.player_board.placed_items.size()
-		var backpack_count := pseudo_run_state.backpack_items.size()
+		var placed_count: int = pseudo_run_state.player_board.placed_items.size()
+		var backpack_count: int = pseudo_run_state.backpack_items.size()
 		
 		var lines: Array[String] = []
 		lines.append("【当前阵容】")
@@ -4322,8 +4676,27 @@ func _check_match_end() -> void:
 		restart_label.visible = true
 		if is_instance_valid(fight_result_return_button):
 			fight_result_return_button.visible = true
-			fight_result_return_button.move_to_front()
+
 			fight_result_return_button.grab_focus()
 		
 		# Cleanup
 		_cleanup_finished_match(null)
+
+func _spawn_floating_text(pos: Vector2, text: String, color: Color = Color.WHITE) -> void:
+	var lbl = Label.new()
+	lbl.text = text
+	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	lbl.z_index = 100
+	lbl.add_theme_color_override("font_color", color)
+	lbl.add_theme_color_override("font_outline_color", Color.BLACK)
+	lbl.add_theme_constant_override("outline_size", 4)
+	lbl.add_theme_font_size_override("font_size", 22)
+	
+	add_child(lbl)
+	lbl.global_position = pos - Vector2(50, 25) # Center approximately
+	
+	var tween = create_tween()
+	tween.tween_property(lbl, "global_position:y", pos.y - 100.0, 0.8).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
+	tween.parallel().tween_property(lbl, "modulate:a", 0.0, 0.8).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD)
+	tween.chain().tween_callback(lbl.queue_free)

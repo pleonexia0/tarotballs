@@ -5,12 +5,19 @@ var source_ball: Ball = null
 var source_team: int = -1
 var explosion_damage: float = 5.0
 var _collected: bool = false
-var _radius: float = 20.0
+var _radius: float = 30.0
 
 func _ready() -> void:
 	collision_layer = 0
 	collision_mask = 1 # Balls
 	add_to_group("projectiles")
+	
+	# Add collision shape
+	var shape_node := CollisionShape2D.new()
+	var circle := CircleShape2D.new()
+	circle.radius = _radius
+	shape_node.shape = circle
+	add_child.call_deferred(shape_node)
 	
 	if is_instance_valid(source_ball):
 		source_team = source_ball.team_id
@@ -44,6 +51,11 @@ func _collect(ball: Ball) -> void:
 	
 	if ball.has_method("_spawn_contact_effect_pulse"):
 		ball.call("_spawn_contact_effect_pulse", Color(1.0, 0.84, 0.0, 0.9), ball.ball_radius * 1.5, 0.3)
+	
+	# Floating text feedback
+	var gm = get_tree().root.find_child("GameManager", true, false)
+	if gm and gm.has_method("_spawn_floating_text"):
+		gm.call("_spawn_floating_text", global_position, "+1 幸运币", Color(1.0, 0.9, 0.2))
 	
 	var tween = create_tween()
 	tween.set_parallel(true)

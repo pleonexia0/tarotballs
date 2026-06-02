@@ -64,21 +64,46 @@ func _get_locked_entry_in_slot(run_state: RunState, slot_index: int) -> Dictiona
 	return {}
 
 func _roll_entry(slot_index: int, exclude_ids: Array[String] = [], round_index: int = 1) -> Dictionary:
+	# Probability table based on round_index (1-based)
+	# Format: [common, rare, epic, legendary, mythic]
+	var rarity_weights = [
+		[85, 15, 0, 0, 0],   # Round 1
+		[75, 22, 3, 0, 0],   # Round 2
+		[65, 28, 7, 0, 0],   # Round 3
+		[50, 35, 13, 2, 0],  # Round 4
+		[38, 38, 20, 4, 0],  # Round 5
+		[28, 38, 25, 8, 1],  # Round 6
+		[22, 32, 30, 13, 3], # Round 7
+		[20, 25, 30, 18, 7]  # Round 8+
+	]
+	
+	var weights = rarity_weights[min(round_index - 1, rarity_weights.size() - 1)]
+	var target_rarity = _roll_rarity(weights)
+	
 	var pool := ItemCatalog.get_all_items()
 	
-	# Probability for hero balls
+	# Probability for hero balls - we still keep this but maybe hero balls have their own rarity?
+	# For now, let's stick to the plan of hero balls being special or having their own rarity.
 	var hero_prob := _get_hero_ball_probability(round_index)
 	var roll_hero := randf() < hero_prob
 	
-	# Filter pool to avoid duplicates and respect category probability
+	# Filter pool by rarity and category
 	var filtered_pool: Array[Dictionary] = []
 	for item in pool:
 		var item_id := str(item.get("id", ""))
 		var category := str(item.get("category", ""))
+		var rarity := str(item.get("rarity", "common"))
 		
 		if item_id == "" or item_id in exclude_ids:
 			continue
 			
+		# Fusion items cannot be bought directly in shop
+		if bool(item.get("is_fusion", false)) or item.get("cost", 0) <= 0:
+			continue
+			
+		if rarity != target_rarity:
+			continue
+
 		if roll_hero:
 			if category == "hero_ball":
 				filtered_pool.append(item)
@@ -86,15 +111,37 @@ func _roll_entry(slot_index: int, exclude_ids: Array[String] = [], round_index: 
 			if category != "hero_ball":
 				filtered_pool.append(item)
 	
-	# If filtered pool is empty (e.g. no hero balls left), fallback to regular items
+	# If filtered pool is empty for the target rarity, try a lower rarity
+	if filtered_pool.is_empty():
+		var rarities = ["mythic", "legendary", "epic", "rare", "common"]
+		var start_idx = rarities.find(target_rarity)
+		for i in range(start_idx + 1, rarities.size()):
+			var fallback_rarity = rarities[i]
+			for item in pool:
+				var item_id := str(item.get("id", ""))
+				var category := str(item.get("category", ""))
+				var rarity := str(item.get("rarity", "common"))
+				if item_id != "" and not item_id in exclude_ids and rarity == fallback_rarity:
+					if bool(item.get("is_fusion", false)) or item.get("cost", 0) <= 0:
+						continue
+					if roll_hero and category == "hero_ball":
+						filtered_pool.append(item)
+					elif not roll_hero and category != "hero_ball":
+						filtered_pool.append(item)
+			if not filtered_pool.is_empty():
+				break
+
+	# If still empty (e.g. no hero balls left), fallback to regular items of ANY rarity
 	if filtered_pool.is_empty():
 		for item in pool:
 			var item_id := str(item.get("id", ""))
 			var category := str(item.get("category", ""))
 			if item_id != "" and not item_id in exclude_ids and category != "hero_ball":
+				if bool(item.get("is_fusion", false)) or item.get("cost", 0) <= 0:
+					continue
 				filtered_pool.append(item)
 	
-	# If still empty, fallback to full pool (including duplicates if necessary)
+	# Final fallback
 	var final_pool = filtered_pool if not filtered_pool.is_empty() else pool
 	
 	if final_pool.is_empty():
@@ -111,6 +158,21 @@ func _roll_entry(slot_index: int, exclude_ids: Array[String] = [], round_index: 
 		"item_id": str(item.get("id", "")),
 		"sold": false,
 	}
+
+func _roll_rarity(weights: Array) -> String:
+	var total_weight := 0
+	for w in weights:
+		total_weight += w
+	
+	var roll := randi() % total_weight
+	var cumulative_weight := 0
+	var rarities := ["common", "rare", "epic", "legendary", "mythic"]
+	
+	for i in range(weights.size()):
+		cumulative_weight += weights[i]
+		if roll < cumulative_weight:
+			return rarities[i]
+	return "common"
 
 func _get_hero_ball_probability(round_index: int) -> float:
 	if round_index <= 2: return 0.0

@@ -1086,62 +1086,107 @@ func _build_shop_build_ui() -> void:
 	var section_margin := int(round(14.0 * compact_scale))
 	var board_columns: int = 8
 	var board_rows: int = 16
-	var shop_panel_width := int(clampf(viewport_size.x * 0.16, 170.0, 250.0))
-	var side_panel_width := int(clampf(viewport_size.x * 0.13, 150.0, 220.0))
-	var board_available_width := viewport_size.x - section_margin * 2 - shop_panel_width - side_panel_width - panel_gap * 2 - 12
-	var board_available_height := viewport_size.y - int(round(130.0 * compact_scale))
+	var shop_panel_width := int(clampf(viewport_size.x * 0.22, 220.0, 320.0))
+	var side_panel_width := int(clampf(viewport_size.x * 0.20, 200.0, 300.0))
+	var board_available_width := viewport_size.x - section_margin * 2 - shop_panel_width - side_panel_width - panel_gap * 2 - 20
+	var board_available_height := viewport_size.y - int(round(240.0 * compact_scale))
 	var grid_h_gap := 1
 	var grid_v_gap := 1
-	var cell_raw_width: float = float(board_available_width - grid_h_gap * max(0, board_columns - 1)) / float(max(1, board_columns))
-	var cell_raw_height: float = float(board_available_height - grid_v_gap * max(0, board_rows - 1)) / float(max(1, board_rows))
-	var cell_sz: int = int(clampf(minf(cell_raw_width, cell_raw_height), 16.0, 38.0))
+	
+	# Calculate cell size based on board available height mostly, to keep it compact
+	var cell_raw_width: float = float(board_available_width - grid_h_gap * (board_columns - 1)) / float(board_columns)
+	var cell_raw_height: float = float(board_available_height - grid_v_gap * (board_rows - 1)) / float(board_rows)
+	var cell_sz: int = int(clampf(minf(cell_raw_width, cell_raw_height), 12.0, 32.0))
 	_pseudo_grid_cell_size = float(cell_sz)
-	var cell_width: int = cell_sz
-	var cell_height: int = cell_sz
+	
+	var grid_full_width = cell_sz * board_columns + grid_h_gap * (board_columns - 1)
 
 	var title = Label.new()
 	title.text = "准备阶段"
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title.set_anchors_preset(Control.PRESET_TOP_WIDE)
 	title.offset_left = section_margin
-	title.offset_top = 6
+	title.offset_top = 4
 	title.offset_right = -section_margin
-	title.offset_bottom = 6 + int(round(32.0 * compact_scale))
-	_style_label(title, int(round(28.0 * compact_scale)), UI_TEXT_COLOR, 5)
+	title.offset_bottom = 4 + int(round(32.0 * compact_scale))
+	_style_label(title, int(round(24.0 * compact_scale)), UI_TEXT_COLOR, 5)
 	menu_node.add_child(title)
 
-	var sub = Label.new()
-	var roster_names := []
-	for hero in pseudo_run_state.roster:
-		roster_names.append(_get_localized_fighter_name(str(hero.get("hero_id", ""))))
-	var hero_name_str = " | ".join(roster_names) if not roster_names.is_empty() else "无"
-	
-	sub.text = "阵容：%s    回合 %d    金币 %d    奖杯 %d / %d    生命 %d" % [
-		hero_name_str,
-		pseudo_run_state.round_index,
-		pseudo_run_state.gold,
-		pseudo_run_state.trophies,
-		RunState.TARGET_TROPHIES,
-		pseudo_run_state.hearts,
-	]
-	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	sub.set_anchors_preset(Control.PRESET_TOP_WIDE)
-	sub.offset_left = section_margin
-	sub.offset_top = 38
-	sub.offset_right = -section_margin
-	sub.offset_bottom = 38 + int(round(24.0 * compact_scale))
-	_style_label(sub, int(round(15.0 * compact_scale)), UI_MUTED_TEXT_COLOR, 4)
-	menu_node.add_child(sub)
+	# --- Top HUD Information Blocks ---
+	var hud_container = HBoxContainer.new()
+	hud_container.set_anchors_preset(Control.PRESET_TOP_WIDE)
+	hud_container.offset_top = 34
+	hud_container.offset_bottom = 34 + int(round(60.0 * compact_scale))
+	hud_container.alignment = BoxContainer.ALIGNMENT_CENTER
+	hud_container.add_theme_constant_override("separation", 24)
+	menu_node.add_child(hud_container)
+
+	# Round Info
+	var round_box = VBoxContainer.new()
+	hud_container.add_child(round_box)
+	var round_title = Label.new()
+	round_title.text = "回合"
+	round_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_style_label(round_title, 12, UI_MUTED_TEXT_COLOR, 3)
+	round_box.add_child(round_title)
+	var round_val = Label.new()
+	round_val.text = str(pseudo_run_state.round_index)
+	round_val.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_style_label(round_val, 28, Color(0.4, 0.8, 1.0), 6) # Light Blue
+	round_box.add_child(round_val)
+
+	# Gold Info
+	var gold_box = VBoxContainer.new()
+	hud_container.add_child(gold_box)
+	var gold_title = Label.new()
+	gold_title.text = "金币"
+	gold_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_style_label(gold_title, 12, UI_MUTED_TEXT_COLOR, 3)
+	gold_box.add_child(gold_title)
+	var gold_val = Label.new()
+	gold_val.text = str(pseudo_run_state.gold)
+	gold_val.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_style_label(gold_val, 32, Color(1.0, 0.84, 0.0), 6) # Gold
+	gold_box.add_child(gold_val)
+
+	# Hearts Info
+	var hearts_box = VBoxContainer.new()
+	hud_container.add_child(hearts_box)
+	var hearts_title = Label.new()
+	hearts_title.text = "生命值"
+	hearts_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_style_label(hearts_title, 12, UI_MUTED_TEXT_COLOR, 3)
+	hearts_box.add_child(hearts_title)
+	var hearts_val = Label.new()
+	hearts_val.text = str(pseudo_run_state.hearts)
+	hearts_val.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_style_label(hearts_val, 32, Color(1.0, 0.3, 0.3), 6) # Red
+	hearts_box.add_child(hearts_val)
+
+	# Trophies Info
+	var trophies_box = VBoxContainer.new()
+	hud_container.add_child(trophies_box)
+	var trophies_title = Label.new()
+	trophies_title.text = "奖杯"
+	trophies_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_style_label(trophies_title, 12, UI_MUTED_TEXT_COLOR, 3)
+	trophies_box.add_child(trophies_title)
+	var trophies_val = Label.new()
+	trophies_val.text = "%d / %d" % [pseudo_run_state.trophies, RunState.TARGET_TROPHIES]
+	trophies_val.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_style_label(trophies_val, 28, Color(0.7, 0.5, 1.0), 6) # Purple
+	trophies_box.add_child(trophies_val)
 
 	var toolbar = HFlowContainer.new()
 	toolbar.set_anchors_preset(Control.PRESET_TOP_WIDE)
 	toolbar.offset_left = section_margin
-	toolbar.offset_top = 62
+	toolbar.offset_top = 100
 	toolbar.offset_right = -section_margin
-	toolbar.offset_bottom = 62 + int(round(38.0 * compact_scale))
-	toolbar.add_theme_constant_override("separation", 8)
+	toolbar.offset_bottom = 100 + int(round(38.0 * compact_scale))
+	toolbar.add_theme_constant_override("separation", 12)
 	toolbar.alignment = FlowContainer.ALIGNMENT_CENTER
 	menu_node.add_child(toolbar)
+
 
 	var reroll_button = Button.new()
 	reroll_button.text = "刷新商店 - %d 金" % RunState.REROLL_COST
@@ -1172,22 +1217,10 @@ func _build_shop_build_ui() -> void:
 	_style_button(menu_button, Color(0.78, 0.68, 0.68))
 	toolbar.add_child(menu_button)
 
-	var status = Label.new()
-	status.text = _get_pseudo_build_status_label()
-	status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	status.set_anchors_preset(Control.PRESET_TOP_WIDE)
-	status.offset_left = section_margin
-	status.offset_top = 104
-	status.offset_right = -section_margin
-	status.offset_bottom = 104 + int(round(30.0 * compact_scale))
-	status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_style_label(status, int(round(14.0 * compact_scale)), UI_TEXT_COLOR, 3)
-	menu_node.add_child(status)
-
 	var layout = HBoxContainer.new()
 	layout.set_anchors_preset(Control.PRESET_FULL_RECT)
 	layout.offset_left = section_margin
-	layout.offset_top = 140
+	layout.offset_top = 145
 	layout.offset_right = -section_margin
 	layout.offset_bottom = -section_margin
 	layout.add_theme_constant_override("separation", panel_gap)
@@ -1195,6 +1228,7 @@ func _build_shop_build_ui() -> void:
 
 	var shop_panel = PanelContainer.new()
 	shop_panel.custom_minimum_size = Vector2(shop_panel_width, 0)
+	shop_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	shop_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	shop_panel.add_theme_stylebox_override("panel", _make_button_style(UI_PANEL_COLOR, UI_PANEL_BORDER))
 	layout.add_child(shop_panel)
@@ -1206,14 +1240,14 @@ func _build_shop_build_ui() -> void:
 
 	var shop_root = VBoxContainer.new()
 	shop_root.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	shop_root.add_theme_constant_override("separation", 10)
+	shop_root.add_theme_constant_override("separation", 12)
 	shop_scroll.add_child(shop_root)
 
 	var shop_title = Label.new()
-	shop_title.text = "商店"
+	shop_title.text = "🛒 商店物品"
 	shop_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	shop_title.custom_minimum_size = Vector2(0, 24)
-	_style_label(shop_title, 20, UI_TEXT_COLOR, 4)
+	shop_title.custom_minimum_size = Vector2(0, 30)
+	_style_label(shop_title, 22, UI_TEXT_COLOR, 5)
 	shop_root.add_child(shop_title)
 
 	for entry in pseudo_run_state.shop_entries:
@@ -1225,7 +1259,7 @@ func _build_shop_build_ui() -> void:
 
 		var entry_button = Button.new()
 		entry_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		entry_button.custom_minimum_size = Vector2(0, int(round(54.0 * compact_scale)))
+		entry_button.custom_minimum_size = Vector2(0, int(round(72.0 * compact_scale)))
 		entry_button.text = _build_pseudo_shop_entry_text(entry, item_def)
 		entry_button.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		entry_button.disabled = bool(entry.get("sold", false))
@@ -1239,32 +1273,31 @@ func _build_shop_build_ui() -> void:
 		row.add_child(entry_button)
 
 		var lock_button = Button.new()
-		lock_button.custom_minimum_size = Vector2(56, int(round(54.0 * compact_scale)))
-		lock_button.text = "锁定" if not pseudo_run_state.is_entry_locked(str(entry.get("entry_id", ""))) else "已锁"
+		lock_button.custom_minimum_size = Vector2(50, int(round(72.0 * compact_scale)))
+		lock_button.text = "🔒" if not pseudo_run_state.is_entry_locked(str(entry.get("entry_id", ""))) else "🔑"
 		lock_button.disabled = bool(entry.get("sold", false))
 		lock_button.pressed.connect(_on_pseudo_lock_toggled.bind(str(entry.get("entry_id", ""))))
-		lock_button.mouse_entered.connect(_set_pseudo_hover_item.bind(item_id))
-		lock_button.mouse_exited.connect(_clear_pseudo_hover_item)
-		_style_button(lock_button, Color(0.78, 0.72, 0.48))
+		_style_button(lock_button, Color(0.7, 0.6, 0.4))
 		row.add_child(lock_button)
 
 	var board_panel = PanelContainer.new()
-	board_panel.custom_minimum_size = Vector2(0, 0)
-	board_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	board_panel.custom_minimum_size = Vector2(grid_full_width + 12, 0)
+	board_panel.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	board_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	board_panel.add_theme_stylebox_override("panel", _make_button_style(UI_PANEL_COLOR, UI_PANEL_BORDER))
 	layout.add_child(board_panel)
 
 	var board_root = VBoxContainer.new()
 	board_root.set_anchors_preset(Control.PRESET_FULL_RECT)
-	board_root.add_theme_constant_override("separation", 5)
+	board_root.add_theme_constant_override("separation", 8)
+	board_root.alignment = BoxContainer.ALIGNMENT_CENTER
 	board_panel.add_child(board_root)
 
 	var board_title = Label.new()
-	board_title.text = "半场网格"
+	board_title.text = "🛡️ 战场网格"
 	board_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	board_title.custom_minimum_size = Vector2(0, 22)
-	_style_label(board_title, 20, UI_TEXT_COLOR, 4)
+	board_title.custom_minimum_size = Vector2(0, 24)
+	_style_label(board_title, 22, UI_TEXT_COLOR, 5)
 	board_root.add_child(board_title)
 
 	var board_hint = Label.new()
@@ -1288,7 +1321,7 @@ func _build_shop_build_ui() -> void:
 		for x in range(board_columns):
 			var cell := Vector2i(x, y)
 			var cell_button = Button.new()
-			cell_button.custom_minimum_size = Vector2(cell_width, cell_height)
+			cell_button.custom_minimum_size = Vector2(cell_sz, cell_sz)
 			cell_button.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 			var unlocked: bool = pseudo_run_state.player_board.is_cell_unlocked(cell)
 			cell_button.text = _get_pseudo_board_cell_label(cell)
@@ -1314,6 +1347,7 @@ func _build_shop_build_ui() -> void:
 
 	var side_panel = PanelContainer.new()
 	side_panel.custom_minimum_size = Vector2(side_panel_width, 0)
+	side_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	side_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	side_panel.add_theme_stylebox_override("panel", _make_button_style(UI_PANEL_COLOR, UI_PANEL_BORDER))
 	layout.add_child(side_panel)
@@ -1325,17 +1359,18 @@ func _build_shop_build_ui() -> void:
 
 	var side_root = VBoxContainer.new()
 	side_root.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	side_root.add_theme_constant_override("separation", 6)
+	side_root.add_theme_constant_override("separation", 12)
 	side_scroll.add_child(side_root)
 
 	var roster_title = Label.new()
-	roster_title.text = "出战阵容 (%d/3)" % pseudo_run_state.roster.size()
+	roster_title.text = "👥 出战阵容 (%d/3)" % pseudo_run_state.roster.size()
 	roster_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_style_label(roster_title, 17, UI_TEXT_COLOR, 4)
+	roster_title.custom_minimum_size = Vector2(0, 30)
+	_style_label(roster_title, 22, UI_TEXT_COLOR, 5)
 	side_root.add_child(roster_title)
 
 	var roster_container = VBoxContainer.new()
-	roster_container.add_theme_constant_override("separation", 4)
+	roster_container.add_theme_constant_override("separation", 6)
 	side_root.add_child(roster_container)
 
 	for i in range(pseudo_run_state.roster.size()):
@@ -1349,20 +1384,20 @@ func _build_shop_build_ui() -> void:
 		hero_btn.game_manager = self
 		
 		hero_btn.text = "%d. %s" % [i + 1, _get_localized_fighter_name(hero_id)]
-		hero_btn.custom_minimum_size = Vector2(0, 36)
+		hero_btn.custom_minimum_size = Vector2(0, 42)
 		hero_btn.tooltip_text = "拖动以调整出场顺序"
 		
 		var is_selected = (i == selected_roster_index)
-		var base_color = Color(0.3, 0.5, 0.7) if is_selected else Color(0.2, 0.2, 0.25)
+		var base_color = Color(0.35, 0.55, 0.75) if is_selected else Color(0.25, 0.25, 0.3)
 		_style_button(hero_btn, base_color)
 		hero_btn.pressed.connect(func(): selected_roster_index = i; _build_shop_build_ui())
 		roster_container.add_child(hero_btn)
 
 	var equip_title = Label.new()
-	equip_title.text = "当前主将装备 (Max 3)"
+	equip_title.text = "⚔️ 主将装备 (Max 3)"
 	equip_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	equip_title.custom_minimum_size = Vector2(0, 22)
-	_style_label(equip_title, 15, UI_TEXT_COLOR, 4)
+	equip_title.custom_minimum_size = Vector2(0, 30)
+	_style_label(equip_title, 18, UI_TEXT_COLOR, 4)
 	side_root.add_child(equip_title)
 
 	var current_hero = pseudo_run_state.roster[selected_roster_index] if selected_roster_index < pseudo_run_state.roster.size() else {}
@@ -1375,14 +1410,14 @@ func _build_shop_build_ui() -> void:
 		empty_equip.text = "暂无已装备道具"
 		empty_equip.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		empty_equip.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		_style_label(empty_equip, 12, UI_MUTED_TEXT_COLOR, 3)
+		_style_label(empty_equip, 14, UI_MUTED_TEXT_COLOR, 3)
 		side_root.add_child(empty_equip)
 	else:
 		for equipped_entry in equipped_items:
 			var equipped_item_id := str(equipped_entry.get("item_id", ""))
 			var equipped_def := ItemCatalog.get_item(equipped_item_id)
 			var equipped_button = Button.new()
-			equipped_button.custom_minimum_size = Vector2(0, int(round(42.0 * compact_scale)))
+			equipped_button.custom_minimum_size = Vector2(0, int(round(50.0 * compact_scale)))
 			equipped_button.text = _build_pseudo_inventory_item_text(equipped_entry, equipped_def, true)
 			equipped_button.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 			var inv_id := str(equipped_entry.get("inventory_id", ""))
@@ -1402,14 +1437,14 @@ func _build_shop_build_ui() -> void:
 			var rarity := str(equipped_def.get("rarity", "common"))
 			_style_button(equipped_button, _get_rarity_color(rarity))
 			if pseudo_run_state.is_item_locked(inv_id):
-				equipped_button.text += " (已锁)"
+				equipped_button.text += " (🔒)"
 			side_root.add_child(equipped_button)
 
 	var backpack_title = Label.new()
-	backpack_title.text = "背包"
+	backpack_title.text = "🎒 背包库存"
 	backpack_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	backpack_title.custom_minimum_size = Vector2(0, 22)
-	_style_label(backpack_title, 17, UI_TEXT_COLOR, 4)
+	backpack_title.custom_minimum_size = Vector2(0, 30)
+	_style_label(backpack_title, 20, UI_TEXT_COLOR, 5)
 	side_root.add_child(backpack_title)
 
 	if pseudo_run_state.backpack_items.is_empty():
@@ -1489,26 +1524,17 @@ func _build_pseudo_shop_entry_text(entry: Dictionary, item_def: Dictionary) -> S
 		return "已售出"
 	if item_def.is_empty():
 		return "未知道具"
-	var tag_text := ", ".join(PackedStringArray(item_def.get("tags", [])))
 	var category := str(item_def.get("category", ""))
 	var rarity := str(item_def.get("rarity", "common"))
 	var rarity_name := _get_rarity_name(rarity)
+	var name := str(item_def.get("name", "道具"))
+	var cost := int(item_def.get("cost", 0))
+	var shape := str(item_def.get("shape", ""))
 	
 	if category == "hero_mod":
-		return "[%s] %s\n%d金\n%s" % [
-			rarity_name,
-			str(item_def.get("name", "道具")),
-			int(item_def.get("cost", 0)),
-			tag_text,
-		]
+		return "%d金 | %s (%s)" % [cost, name, rarity_name]
 	else:
-		return "[%s] %s\n%s  %d金\n%s" % [
-			rarity_name,
-			str(item_def.get("name", "道具")),
-			str(item_def.get("shape", "?")),
-			int(item_def.get("cost", 0)),
-			tag_text,
-		]
+		return "%d金 | %s [%s] (%s)" % [cost, name, shape, rarity_name]
 
 func _build_pseudo_inventory_item_text(entry: Dictionary, item_def: Dictionary, equipped: bool) -> String:
 	if item_def.is_empty():
@@ -1589,31 +1615,27 @@ func _get_pseudo_tooltip_text() -> String:
 	var item_def := ItemCatalog.get_item(pseudo_hover_item_id)
 	if item_def.is_empty():
 		return "该道具说明暂时缺失。"
-	var tags := PackedStringArray(item_def.get("tags", []))
-	var tag_text := "无标签" if tags.is_empty() else ", ".join(tags)
 	var category := str(item_def.get("category", ""))
 	var rarity := str(item_def.get("rarity", "common"))
 	var rarity_name := _get_rarity_name(rarity)
 	
 	var body_text := ""
 	if category == "hero_mod":
-		body_text = "[%s] %s\n%s\n价格：%d\n标签：%s\n\n效果：%s\n\n设计意图：%s" % [
+		body_text = "[%s] %s\n%s\n价格：%d\n\n效果：%s\n\n设计意图：%s" % [
 			rarity_name,
 			str(item_def.get("name", "道具")),
 			_get_pseudo_item_category_text(category),
 			int(item_def.get("cost", 0)),
-			tag_text,
 			str(item_def.get("combat_text", "暂无局内效果说明。")),
 			str(item_def.get("design_intent", "暂无设计意图说明。")),
 		]
 	else:
-		body_text = "[%s] %s\n%s\n形状：%s   价格：%d\n标签：%s\n\n效果：%s\n\n设计意图：%s" % [
+		body_text = "[%s] %s\n%s\n形状：%s   价格：%d\n\n效果：%s\n\n设计意图：%s" % [
 			rarity_name,
 			str(item_def.get("name", "道具")),
 			_get_pseudo_item_category_text(category),
 			str(item_def.get("shape", "?")),
 			int(item_def.get("cost", 0)),
-			tag_text,
 			str(item_def.get("combat_text", "暂无局内效果说明。")),
 			str(item_def.get("design_intent", "暂无设计意图说明。")),
 		]
@@ -1700,6 +1722,8 @@ func _get_pseudo_item_category_text(category: String) -> String:
 			return "类型：消耗品，通常是一次性使用"
 		"expansion":
 			return "类型：扩容件，用来解锁更多摆放空间"
+		"floor_tile":
+			return "类型：地板类道具，铺在地图地板上"
 		_:
 			return "类型：未分类道具"
 
@@ -2467,6 +2491,12 @@ func _spawn_pseudo_fixture_from_plan(fixture_plan: Dictionary) -> void:
 	elif item_id == "dark_altar":
 		body.set_script(load("res://scripts/dark_altar.gd"))
 		body.call("setup_fixture", item_def, team_id, avg_center)
+	elif item_id == "abyssal_anchor_gun":
+		body.set_script(load("res://scripts/abyssal_anchor_gun.gd"))
+		body.call("setup_fixture", item_def, team_id, avg_center)
+	elif item_id == "particle_diffusion_tower":
+		body.set_script(load("res://scripts/particle_diffusion_tower.gd"))
+		body.call("setup_fixture", item_def, team_id, avg_center)
 
 	var tint := Color(0.42, 0.72, 0.92, 0.92) if team_id == 0 else Color(0.94, 0.46, 0.46, 0.92)
 	var glow := tint.lightened(0.28)
@@ -2661,7 +2691,7 @@ func _spawn_floor_tile_logic(fixture_plan: Dictionary) -> void:
 		area.set_meta("next_trigger_time", 0.0)
 		# We'll use a script for the anchor itself to handle the 10s cycle
 		area.set_script(load("res://scripts/gravity_anchor_floor.gd"))
-		area.call("setup_anchor", team_id, stats)
+		area.call("setup_anchor", team_id, stats, avg_center)
 	elif item_id == "wolftrap_jaw":
 		var stats = item_def.get("stats", {})
 		area.set_script(load("res://scripts/wolftrap_jaw_fixture.gd"))
@@ -3605,7 +3635,7 @@ func _show_game_over(is_victory: bool) -> void:
 	vbc.add_child(title)
 	
 	var sub = Label.new()
-	sub.text = "你成功收集了 10 个奖杯，成为了竞技场的传说。" if is_victory else "你的爱心已耗尽，旅途在此终结。"
+	sub.text = "你成功收集了 10 个奖杯，成为了竞技场的传说。" if is_victory else "你的生命值已耗尽，旅途在此终结。"
 	sub.add_theme_font_size_override("font_size", 24)
 	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	vbc.add_child(sub)

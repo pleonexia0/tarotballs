@@ -63,7 +63,7 @@
         "bleed_stacks": 3.0,
         "cooldown": 10.0,
         "pull_force": 800.0,
-        "trigger_delay": 0.8
+        "trigger_delay": 0.01
       },
       "tags": [
         "地块",
@@ -521,13 +521,13 @@
     },
     {
       "category": "hero_mod",
-      "combat_text": "登场时，在敌方半场随机投掷一枚炸弹。爆炸造成 15 点伤害，并留下一片持续 60 秒的糖浆区域，使其中的敌人减速 30%。",
+      "combat_text": "登场时，在敌方半场投掷一枚黑糖炸弹实体。敌方球碰撞炸弹后会引发爆炸，造成 15 点伤害，并留下一片持续 60 秒的糖浆区域，使其中的敌人减速 30%。",
       "cost": 8.0,
-      "design_intent": "重做：开局即封锁敌方区域。高额爆炸伤害配合长效减速区，能够有效限制敌方主将的初始走位。",
+      "design_intent": "重做：将炸弹改为可碰撞的实体，增加博弈性。敌人必须避开炸弹，否则会触发爆炸和长效减速区。",
       "id": "molasses_bomb",
       "name": "黑糖炸弹",
       "name_en": "Molasses Bomb",
-      "rarity": "epic",
+      "rarity": "rare",
       "stats": {
         "explosion_damage": 15.0,
         "explosion_radius": 60.0,
@@ -539,6 +539,111 @@
         "爆炸",
         "减速",
         "封锁"
+      ]
+    },
+    {
+      "category": "hero_mod",
+      "combat_text": "融合道具：黑糖炸弹+胖甲虫壳。每 12 秒向敌方半场投掷一枚琥珀虫茧。敌方球碰撞后引发爆炸，造成 10 点伤害并清除周围弹幕，随后留下持续 30 秒的金色糖浆区。金色糖浆使敌人减速 30%，我方球进入时获得一层镜盾（冷却 10 秒）。",
+      "cost": 0.0,
+      "design_intent": "周期性的阵地建设工具。通过不断生成的琥珀区域，在限制敌方走位的同时为我方提供持续的护盾支撑。",
+      "id": "amber_cocoon",
+      "is_fusion": true,
+      "name": "琥珀虫茧",
+      "name_en": "Amber Cocoon",
+      "rarity": "epic",
+      "stats": {
+        "spawn_interval": 12.0,
+        "explosion_damage": 10.0,
+        "puddle_duration": 30.0,
+        "slow_multiplier": 0.7,
+        "shield_cooldown": 10.0
+      },
+      "tags": [
+        "爆炸",
+        "减速",
+        "防御",
+        "护盾"
+      ]
+    },
+    {
+      "category": "hero_mod",
+      "combat_text": "融合道具：乌鸦羽针+月牙刀片。本球每发生 3 次碰撞，向最近的敌方球发射 3 根散射的暗月死羽。死羽穿过障碍物，每根造成 6 点基础伤害；目标血量越低伤害越高，最高在 25% 血以下时造成 200% 伤害。",
+      "cost": 0.0,
+      "design_intent": "极致的斩杀型消耗道具。将高频碰撞转化为大面积的斩杀弹幕，尤其擅长收割残血目标。",
+      "id": "midnight_feathers",
+      "is_fusion": true,
+      "name": "暗月死羽",
+      "name_en": "Midnight Death-Feathers",
+      "rarity": "epic",
+      "stats": {
+        "base_damage": 6.0,
+        "trigger_hits": 3.0,
+        "execution_threshold": 0.25,
+        "max_multiplier": 2.0
+      },
+      "tags": [
+        "暗影",
+        "斩杀",
+        "弹幕",
+        "锋刃"
+      ]
+    },
+    {
+      "category": "arena_fixture",
+      "combat_text": "融合道具：城堡弩机+引力锚点。每 10 秒向最近敌人发射一枚带有深渊锁链的巨型弩箭。命中造成 20 点伤害并将其死死钩住，随后强行拖拽目标直至其撞上障碍物或到达锚枪位置。",
+      "cost": 0.0,
+      "design_intent": "传奇级控场建筑。通过强制位移彻底破坏敌方的物理节奏，将敌人拉入我方的火力网或强制其撞墙受伤。",
+      "id": "abyssal_anchor_gun",
+      "is_fusion": true,
+      "name": "深渊锚枪",
+      "name_en": "Abyssal Anchor-Gun",
+      "rarity": "legendary",
+      "shape": "1x1",
+      "shape_cells": [
+        [0.0, 0.0]
+      ],
+      "stats": {
+        "fire_interval": 10.0,
+        "impact_damage": 20.0,
+        "drag_speed": 450.0,
+        "durability": 0.0,
+        "respawn_time": 0.0
+      },
+      "tags": [
+        "钩锁",
+        "强力控场",
+        "重弩",
+        "强制位移"
+      ]
+    },
+    {
+      "category": "arena_fixture",
+      "combat_text": "融合道具：弹珠烟花盒+火花导轨。受到撞击时向随机方向喷发大量高能电荷球。电荷球在弹跳时会留下电弧轨迹，且彼此靠近时会拉起致命的高压电网。",
+      "cost": 0.0,
+      "design_intent": "极致的场面压制道具。模仿‘雅各布天梯’效果，通过密集的移动电网封锁整个战场。",
+      "id": "particle_diffusion_tower",
+      "is_fusion": true,
+      "name": "高压粒子扩散塔",
+      "name_en": "Particle Diffusion Tower",
+      "rarity": "legendary",
+      "shape": "1x1",
+      "shape_cells": [
+        [0.0, 0.0]
+      ],
+      "stats": {
+        "cooldown": 1.2,
+        "marble_count": 6.0,
+        "marble_damage": 3.5,
+        "arc_damage_per_sec": 8.0,
+        "connection_radius": 150.0,
+        "durability": 0.0,
+        "respawn_time": 0.0
+      },
+      "tags": [
+        "雷电",
+        "弹幕",
+        "电网",
+        "高频"
       ]
     },
     {
@@ -1055,7 +1160,7 @@
     },
     {
       "category": "arena_fixture",
-      "combat_text": "每隔 5 秒，沿固定朝向向敌方半场发射一支重弩箭。命中敌球造成 6 点伤害并施加 1 层破甲。若命中墙壁，则留下断箭造成 3 点碰撞伤害。",
+      "combat_text": "每隔 5 秒，沿固定朝向向敌方半场发射一支重弩箭。命中敌球造成 6 点伤害并施加 1 层破甲。",
       "cost": 6.0,
       "design_intent": "低门槛的路线封锁机关。配合减速效果能够稳定为主将创造破甲窗口。",
       "id": "castle_ballista",
@@ -1072,8 +1177,6 @@
       "stats": {
         "armor_break_stacks": 1.0,
         "bolt_damage": 6.0,
-        "broken_arrow_damage": 3.0,
-        "broken_arrow_duration": 5.0,
         "cooldown": 5.0
       },
       "tags": [

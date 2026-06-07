@@ -9,9 +9,11 @@ var pull_force: float = 800.0
 
 var _timer: float = 0.0
 var _gm: Node = null
+var _anchor_pos: Vector2 = Vector2.ZERO
 
-func setup_anchor(team: int, stats: Dictionary) -> void:
+func setup_anchor(team: int, stats: Dictionary, avg_center: Vector2 = Vector2.ZERO) -> void:
 	team_id = team
+	_anchor_pos = avg_center
 	cooldown = float(stats.get("cooldown", 10.0))
 	warning_duration = float(stats.get("warning_duration", 1.2))
 	active_duration = float(stats.get("active_duration", 2.2))
@@ -36,7 +38,6 @@ func _trigger_vortex() -> void:
 	var vortex_script: GDScript = load("res://scripts/gravity_anchor_vortex.gd")
 	var vortex: Node2D = Node2D.new()
 	vortex.set_script(vortex_script)
-	vortex.global_position = global_position
 	
 	vortex.setup_vortex(
 		team_id, 
@@ -47,3 +48,5 @@ func _trigger_vortex() -> void:
 	)
 	
 	get_parent().add_child(vortex)
+	# Set position AFTER adding to tree to ensure global_position works correctly
+	vortex.global_position = _anchor_pos

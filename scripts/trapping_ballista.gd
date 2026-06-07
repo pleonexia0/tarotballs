@@ -46,7 +46,7 @@ func _fire_trapping_bolt() -> void:
 	if bolt.has_method("setup_trapping_bolt"):
 		bolt.call("setup_trapping_bolt", direction, team_id, damage, bind_duration, bleed_damage)
 	else:
-		bolt.call("setup_bolt", direction, team_id, damage, 0, 0, 0)
+		bolt.call("setup_bolt", direction, team_id, damage, 0)
 		
 	get_parent().add_child(bolt)
 	

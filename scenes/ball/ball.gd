@@ -60,7 +60,7 @@ var _death_scythe_handle_polygon_points: Array[Vector2] = [
 
 @export var max_hp: float = 100.0
 @export var ball_color: Color = Color.CORNFLOWER_BLUE
-@export var ball_radius: float = 40.0
+@export var ball_radius: float = 30.0
 @export var min_speed: float = 600.0
 @export var max_speed: float = 600.0
 @export var ball_name: String = "Ball"
@@ -190,6 +190,22 @@ var molasses_bomb_puddle_duration: float = 60.0
 var molasses_bomb_puddle_radius: float = 60.0
 var molasses_bomb_slow_multiplier: float = 0.7
 var _molasses_bomb_triggered: bool = false
+
+# Amber Cocoon properties
+var amber_cocoon_spawn_interval: float = 12.0
+var amber_cocoon_explosion_damage: float = 10.0
+var amber_cocoon_puddle_duration: float = 30.0
+var amber_cocoon_slow_multiplier: float = 0.7
+var amber_cocoon_shield_cd: float = 10.0
+var _amber_cocoon_spawn_timer: float = 0.0
+var _amber_shield_cooldown_timer: float = 0.0
+
+# Midnight Death-Feathers properties
+var midnight_feathers_hit_count: int = 0
+var midnight_feathers_trigger_hits: int = 3
+var midnight_feathers_base_damage: float = 6.0
+var midnight_feathers_execution_threshold: float = 0.25
+var midnight_feathers_max_multiplier: float = 2.0
 
 # Berserker's Armor properties
 var has_berserkers_armor: bool = false
@@ -563,6 +579,74 @@ func _ready() -> void:
 	_refresh_contact_monitor()
 	if not collision_event.is_connected(_on_builtin_collision_event):
 		collision_event.connect(_on_builtin_collision_event)
+
+func _trigger_molasses_bomb() -> void:
+	var spawn_pos: Vector2 = _get_random_enemy_half_pos()
+	var bomb_script: GDScript = load("res://scripts/molasses_bomb.gd")
+	if not bomb_script: return
+	var bomb: Area2D = Area2D.new()
+	bomb.set_script(bomb_script)
+	bomb.global_position = spawn_pos
+	bomb.call("setup_bomb", team_id, molasses_bomb_explosion_damage, molasses_bomb_explosion_radius, molasses_bomb_puddle_radius, molasses_bomb_puddle_duration, molasses_bomb_slow_multiplier, self)
+	get_parent().add_child.call_deferred(bomb)
+
+func _trigger_amber_cocoon_spawn() -> void:
+	var spawn_pos: Vector2 = _get_random_enemy_half_pos()
+	var cocoon_script: GDScript = load("res://scripts/amber_cocoon.gd")
+	if not cocoon_script: return
+	var cocoon: Area2D = Area2D.new()
+	cocoon.set_script(cocoon_script)
+	cocoon.global_position = spawn_pos
+	cocoon.call("setup_cocoon", team_id, amber_cocoon_explosion_damage, amber_cocoon_puddle_duration, amber_cocoon_slow_multiplier, amber_cocoon_shield_cd, self)
+	get_parent().add_child.call_deferred(cocoon)
+
+func _trigger_midnight_feathers() -> void:
+	var target := _find_nearest_enemy()
+	if not is_instance_valid(target):
+		return
+		
+	var feather_script: GDScript = load("res://scripts/midnight_feather.gd")
+	if not feather_script: return
+	
+	var base_dir := (target.global_position - global_position).normalized()
+	if base_dir.length_squared() <= 0.001:
+		base_dir = Vector2.RIGHT.rotated(randf() * TAU)
+		
+	var stats := {
+		"base_damage": midnight_feathers_base_damage,
+		"execution_threshold": midnight_feathers_execution_threshold,
+		"max_multiplier": midnight_feathers_max_multiplier
+	}
+	
+	# Fire 3 feathers with spread
+	var angles := [-0.2, 0.0, 0.2] # Radians (~11 degrees spread)
+	for angle_offset in angles:
+		var dir := base_dir.rotated(angle_offset)
+		var feather: Area2D = Area2D.new()
+		feather.set_script(feather_script)
+		feather.global_position = global_position + dir * (ball_radius * 1.2)
+		feather.call("setup_feather", self, dir, stats)
+		get_parent().add_child.call_deferred(feather)
+	
+	# Visual effect for firing
+	_spawn_contact_effect_pulse(Color(0.2, 0.1, 0.4, 0.7), ball_radius * 1.5, 0.2)
+
+func _get_random_enemy_half_pos() -> Vector2:
+	var gm: Node = get_tree().root.find_child("GameManager", true, false)
+	var arena_size_vec: Vector2 = Vector2(800.0, 600.0)
+	if gm and "arena_size" in gm: arena_size_vec = gm.arena_size
+	var padding: float = 60.0
+	var x_min: float = 0.0
+	var x_max: float = 0.0
+	if team_id == 0:
+		x_min = padding
+		x_max = arena_size_vec.x / 2.0 - padding
+	else:
+		x_min = -arena_size_vec.x / 2.0 + padding
+		x_max = -padding
+	var y_min: float = -arena_size_vec.y / 2.0 + padding
+	var y_max: float = arena_size_vec.y / 2.0 - padding
+	return Vector2(randf_range(x_min, x_max), randf_range(y_min, y_max))
 
 func _load_death_scythe_texture() -> void:
 	if ResourceLoader.exists(DEATH_SCYTHE_TEXTURE_PATH):
@@ -959,6 +1043,9 @@ func _handle_arena_fixture_collision(body: StaticBody2D, contact_pos: Vector2 = 
 						owner_ball = b
 						break
 			_trigger_marble_firework_box(owner_ball)
+		"particle_diffusion_tower":
+			if body.has_method("on_hit_by_ball"):
+				body.call("on_hit_by_ball", self)
 
 func set_runtime_contact_mods(mod_ids: Array[String]) -> void:
 	runtime_contact_mods = mod_ids.duplicate()
@@ -1034,6 +1121,10 @@ func set_runtime_contact_mods(mod_ids: Array[String]) -> void:
 	if runtime_contact_mods.has("molasses_bomb") and not _molasses_bomb_triggered:
 		_molasses_bomb_triggered = true
 		call_deferred("_trigger_molasses_bomb")
+	
+	if runtime_contact_mods.has("amber_cocoon"):
+		_amber_cocoon_spawn_timer = amber_cocoon_spawn_interval
+		_amber_shield_cooldown_timer = 0.0
 	
 	if runtime_contact_mods.has("polished_lens"):
 		var item_def := ItemCatalog.get_item("polished_lens")
@@ -1200,6 +1291,11 @@ func _handle_runtime_contact_mods(payload: Dictionary) -> void:
 		if crescent_cutter_hit_count >= crescent_cutter_trigger_hits:
 			crescent_cutter_hit_count = 0
 			_trigger_crescent_cutter_wave()
+	if runtime_contact_mods.has("midnight_feathers"):
+		midnight_feathers_hit_count += 1
+		if midnight_feathers_hit_count >= midnight_feathers_trigger_hits:
+			midnight_feathers_hit_count = 0
+			_trigger_midnight_feathers()
 	if runtime_contact_mods.has("hollow_pearl") and is_env_collision and _hollow_pearl_cooldown <= 0.0:
 		_spawn_hollow_pearl_field()
 		_hollow_pearl_cooldown = 1.2
@@ -1913,6 +2009,16 @@ func _physics_process(delta: float) -> void:
 		_leaden_heart_reflect_cooldown = maxf(0.0, _leaden_heart_reflect_cooldown - delta)
 	if _spring_horseshoe_timer > 0.0:
 		_spring_horseshoe_timer = maxf(0.0, _spring_horseshoe_timer - delta)
+	
+	# Amber Cocoon timer
+	if runtime_contact_mods.has("amber_cocoon") and not is_dead:
+		_amber_cocoon_spawn_timer -= delta
+		if _amber_cocoon_spawn_timer <= 0.0:
+			_amber_cocoon_spawn_timer = amber_cocoon_spawn_interval
+			_trigger_amber_cocoon_spawn()
+	
+	if _amber_shield_cooldown_timer > 0.0:
+		_amber_shield_cooldown_timer = maxf(0.0, _amber_shield_cooldown_timer - delta)
 	if _magnet_button_cooldown > 0.0:
 		_magnet_button_cooldown = maxf(0.0, _magnet_button_cooldown - delta)
 	if not _vine_hook_bindings.is_empty():
@@ -4708,6 +4814,7 @@ func reset_combat_state() -> void:
 	poison_remaining_damage = 0.0
 	armor_break_stacks = 0
 	crescent_cutter_hit_count = 0
+	midnight_feathers_hit_count = 0
 	_molasses_bomb_triggered = false
 	modulate = Color.WHITE
 	if is_laser_type:
@@ -5045,60 +5152,6 @@ func apply_vulnerability(duration: float, multiplier: float = 1.25) -> void:
 	vulnerability_timer = maxf(vulnerability_timer, duration)
 	vulnerability_multiplier = multiplier
 	queue_redraw()
-
-func _trigger_molasses_bomb() -> void:
-	var spawn_pos: Vector2 = _get_random_enemy_half_pos()
-	
-	# 1. Explosion effect and damage
-	_spawn_world_effect_pulse(spawn_pos, Color(0.3, 0.15, 0.0, 0.9), molasses_bomb_explosion_radius, 0.4)
-	
-	for other_node in get_tree().get_nodes_in_group("balls"):
-		var other := other_node as Ball
-		if not is_instance_valid(other) or other.is_dead:
-			continue
-		if not is_hostile_to_ball(other):
-			continue
-		if spawn_pos.distance_to(other.global_position) < molasses_bomb_explosion_radius + other.ball_radius:
-			other.take_damage(molasses_bomb_explosion_damage, self, false, true)
-	
-	# 2. Spawn puddle
-	var puddle_script: GDScript = load("res://scripts/molasses_puddle.gd")
-	var puddle: Area2D = Area2D.new()
-	puddle.set_script(puddle_script)
-	puddle.global_position = spawn_pos
-	puddle.call("setup_puddle",
-		team_id, 
-		molasses_bomb_puddle_radius, 
-		molasses_bomb_slow_multiplier, 
-		molasses_bomb_puddle_duration, 
-		self
-	)
-	get_parent().add_child.call_deferred(puddle)
-
-func _get_random_enemy_half_pos() -> Vector2:
-	var gm: Node = get_tree().root.find_child("GameManager", true, false)
-	var arena_size_vec: Vector2 = Vector2(800.0, 600.0)
-	if gm and "arena_size" in gm:
-		arena_size_vec = gm.arena_size
-		
-	var padding: float = 60.0
-	
-	# If team_id is 0 (Left), enemy half is Right (x > 0)
-	# If team_id is 1 (Right), enemy half is Left (x < 0)
-	var x_min: float
-	var x_max: float
-	
-	if team_id == 0:
-		x_min = padding
-		x_max = arena_size_vec.x / 2.0 - padding
-	else:
-		x_min = -arena_size_vec.x / 2.0 + padding
-		x_max = -padding
-		
-	var y_min: float = -arena_size_vec.y / 2.0 + padding
-	var y_max: float = arena_size_vec.y / 2.0 - padding
-	
-	return Vector2(randf_range(x_min, x_max), randf_range(y_min, y_max))
 
 func _check_spring_horseshoe_proximity() -> void:
 	for other_node in get_tree().get_nodes_in_group("balls"):

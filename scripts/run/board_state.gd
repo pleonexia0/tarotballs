@@ -34,7 +34,9 @@ const FUSION_RECIPES = {
 	"crescent_cutter+glass_comet_tail": "broken_moon_tail",
 	"quicksand_trap+wolftrap_jaw": "sandworm_maw",
 	"magnet_button+spark_patch": "tesla_coil",
-	"buzzing_gyro+pocket_bellows": "buzzing_cyclone"
+	"buzzing_gyro+pocket_bellows": "buzzing_cyclone",
+	"castle_ballista+gravity_anchor": "abyssal_anchor_gun",
+	"marble_firework_box+spark_rail": "particle_diffusion_tower"
 }
 
 func get_fusion_opportunities() -> Array[Dictionary]:

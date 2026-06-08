@@ -662,9 +662,13 @@ func _refresh_contact_monitor() -> void:
 	if not body_entered.is_connected(_on_ball_body_entered):
 		body_entered.connect(_on_ball_body_entered)
 
-func apply_forced_freeze(duration: float, release_impulse: Vector2 = Vector2.ZERO) -> void:
-	if duration <= 0.0 or runtime_contact_mods.has("leaden_heart"):
-		return
+func apply_forced_freeze(duration: float, release_impulse: Vector2 = Vector2.ZERO) -> bool:
+	if duration <= 0.0:
+		forced_freeze_timer = 0.0
+		forced_freeze_lock_rotation = false
+		return true
+	if runtime_contact_mods.has("leaden_heart"):
+		return false
 	forced_freeze_timer = maxf(forced_freeze_timer, duration)
 	forced_freeze_release_impulse = release_impulse
 	if not forced_freeze_lock_rotation:
@@ -672,6 +676,7 @@ func apply_forced_freeze(duration: float, release_impulse: Vector2 = Vector2.ZER
 	linear_velocity = Vector2.ZERO
 	angular_velocity = 0.0
 	sleeping = false
+	return true
 
 func _update_forced_freeze(delta: float) -> bool:
 	if forced_freeze_timer <= 0.0:
@@ -2737,16 +2742,19 @@ func _try_capture_hermit_target(target: Node2D, freeze_duration: float) -> bool:
 	if not _is_hermit_target_valid(target):
 		return false
 	if _hermit_captured_targets.has(target):
-		return false
+		return true # Already captured
 	if target is Ball:
 		var ball_target: Ball = target
 		if ball_target.try_justice_block_from_point(global_position, hermit_gaze_tick_damage, self, 0.0):
 			return false
-	_hermit_apply_single_target_freeze(target, freeze_duration)
-	_hermit_captured_targets.append(target)
-	if not _is_hermit_target_valid(_hermit_target):
-		_hermit_target = target
-	return true
+	
+	# Only capture if freeze was successful (handles CC immunity)
+	if _hermit_apply_single_target_freeze(target, freeze_duration):
+		_hermit_captured_targets.append(target)
+		if not _is_hermit_target_valid(_hermit_target):
+			_hermit_target = target
+		return true
+	return false
 
 func _capture_additional_hermit_targets() -> void:
 	for target in _get_hermit_gaze_candidates():
@@ -2755,6 +2763,11 @@ func _capture_additional_hermit_targets() -> void:
 func _hermit_apply_single_target_tick(target) -> void:
 	if not _is_hermit_target_valid(target):
 		return
+		
+	# New requirement: Damage only applies if target is within the gaze
+	if not _is_target_inside_hermit_gaze(target, _get_hermit_target_radius(target)):
+		return
+		
 	if target is Ball:
 		var ball_target: Ball = target
 		var tick_damage: float = hermit_gaze_tick_damage
@@ -2771,9 +2784,9 @@ func _hermit_apply_single_target_tick(target) -> void:
 		var spawnling_target: EmpressSpawnling = target
 		spawnling_target.take_damage(hermit_gaze_tick_damage, self)
 
-func _hermit_apply_single_target_freeze(target, freeze_duration: float) -> void:
+func _hermit_apply_single_target_freeze(target, freeze_duration: float) -> bool:
 	if freeze_duration <= 0.0 or not _is_hermit_target_valid(target):
-		return
+		return false
 	var release_dir: Vector2 = (target.global_position - global_position).normalized()
 	if release_dir.length_squared() <= 0.001:
 		# 使用当前凝视的世界坐标方向
@@ -2781,11 +2794,11 @@ func _hermit_apply_single_target_freeze(target, freeze_duration: float) -> void:
 	var release_impulse: Vector2 = release_dir * hermit_gaze_release_impulse
 	if target is Ball:
 		var ball_target: Ball = target
-		ball_target.apply_forced_freeze(freeze_duration, release_impulse)
-		return
+		return ball_target.apply_forced_freeze(freeze_duration, release_impulse)
 	if target is EmpressSpawnling:
 		var spawnling_target: EmpressSpawnling = target
-		spawnling_target.apply_forced_freeze(freeze_duration, release_impulse)
+		return spawnling_target.apply_forced_freeze(freeze_duration, release_impulse)
+	return false
 
 func _is_hermit_target_available(target) -> bool:
 	return is_instance_valid(target) and not target.is_queued_for_deletion()
@@ -2806,7 +2819,14 @@ func _prune_hermit_captured_targets() -> void:
 	var valid_targets: Array = []
 	for target in _hermit_captured_targets:
 		if _is_hermit_target_valid(target):
-			valid_targets.append(target)
+			# If the target is no longer in the gaze, we release them from the captured list
+			# This ensures damage stops and allows the Hermit to release early if the beam is empty
+			if _is_target_inside_hermit_gaze(target, _get_hermit_target_radius(target)):
+				valid_targets.append(target)
+			else:
+				# Optionally: explicitly release the target's freeze
+				if target.has_method("apply_forced_freeze"):
+					target.apply_forced_freeze(0.0)
 	_hermit_captured_targets = valid_targets
 	_hermit_target = _hermit_captured_targets[0] if not _hermit_captured_targets.is_empty() else null
 

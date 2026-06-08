@@ -99,12 +99,16 @@ func _clamp_to_arena() -> void:
 	global_position.x = clampf(global_position.x, left + margin, right - margin)
 	global_position.y = clampf(global_position.y, top + margin, bottom - margin)
 
-func apply_forced_freeze(duration: float, release_impulse: Vector2 = Vector2.ZERO) -> void:
-	if duration <= 0.0 or is_dead:
-		return
+func apply_forced_freeze(duration: float, release_impulse: Vector2 = Vector2.ZERO) -> bool:
+	if duration <= 0.0:
+		_forced_freeze_timer = 0.0
+		return true
+	if is_dead:
+		return false
 	_forced_freeze_timer = maxf(_forced_freeze_timer, duration)
 	_forced_freeze_release_impulse = release_impulse
 	_velocity = Vector2.ZERO
+	return true
 
 func _try_attach_to_enemy() -> void:
 	for other_node in get_tree().get_nodes_in_group("balls"):

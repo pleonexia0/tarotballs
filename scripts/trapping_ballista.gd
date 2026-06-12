@@ -3,7 +3,7 @@ extends StaticBody2D
 var team_id: int = 0
 var damage: float = 15.0
 var bind_duration: float = 1.5
-var bleed_damage: float = 8.0
+var bleed_stacks: int = 3
 var cooldown: float = 3.5
 
 var _timer: float = 0.0
@@ -15,7 +15,7 @@ func setup_ballista(item_def: Dictionary, team: int, avg_center: Vector2) -> voi
 	team_id = team
 	damage = float(stats.get("damage", 15.0))
 	bind_duration = float(stats.get("bind_duration", 1.5))
-	bleed_damage = float(stats.get("bleed_damage", 8.0))
+	bleed_stacks = int(stats.get("bleed_stacks", 3))
 	cooldown = float(stats.get("cooldown", 3.5))
 	_avg_center = avg_center
 	_timer = cooldown
@@ -44,7 +44,7 @@ func _fire_trapping_bolt() -> void:
 	bolt.global_position = _avg_center
 	
 	if bolt.has_method("setup_trapping_bolt"):
-		bolt.call("setup_trapping_bolt", direction, team_id, damage, bind_duration, bleed_damage)
+		bolt.call("setup_trapping_bolt", direction, team_id, damage, bind_duration, bleed_stacks)
 	else:
 		bolt.call("setup_bolt", direction, team_id, damage, 0)
 		

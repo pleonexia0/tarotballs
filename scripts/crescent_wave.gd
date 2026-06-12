@@ -95,11 +95,10 @@ func _try_damage_target(target: Node) -> bool:
 	if target.has_method("take_damage"):
 		target.take_damage(damage, attacker, false, true) # is_item_damage = true
 		
-		# Apply bleed if requested by meta
-		if has_meta("bleed_damage") and target.has_method("apply_gutted"):
-			var bleed = float(get_meta("bleed_damage"))
-			# 3 stacks, 3 seconds, etc.
-			target.apply_gutted(3, 3.0, bleed / 3.0, 0.2, 5)
+		# Apply speed-scaled bleed if requested by meta.
+		if has_meta("bleed_stacks") and target.has_method("apply_speed_bleed"):
+			var bleed_stacks := int(get_meta("bleed_stacks"))
+			target.apply_speed_bleed(bleed_stacks, 3.0, 5)
 		
 		# Visual feedback
 		_spawn_hit_effect()

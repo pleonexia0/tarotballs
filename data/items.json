@@ -9,15 +9,11 @@
       "name": "棱镜导板",
       "name_en": "Prism Guide Plate",
       "rarity": "rare",
-      "shape": "1x2",
+      "shape": "1x1",
       "shape_cells": [
         [
           0.0,
           0.0
-        ],
-        [
-          0.0,
-          1.0
         ]
       ],
       "stats": {
@@ -31,7 +27,7 @@
     },
     {
       "category": "floor_tile",
-      "combat_text": "巨型沙虫潜伏的地带。敌方球在区域内停留超过 0.8 秒后会被沙虫咬住并拖向中心，束缚 1 秒并施加 3 层流血。",
+      "combat_text": "巨型沙虫潜伏的地带。敌方球在区域内停留超过 0.8 秒后会被沙虫咬住并拖向中心，束缚 1 秒并施加 1 层流血。",
       "cost": 0.0,
       "design_intent": "融合道具：狼牙夹+流沙陷阱。从被动陷阱进化为主动捕食地块。",
       "id": "sandworm_maw",
@@ -60,7 +56,7 @@
       ],
       "stats": {
         "bind_duration": 1.0,
-        "bleed_stacks": 3.0,
+        "bleed_stacks": 1.0,
         "cooldown": 10.0,
         "pull_force": 800.0,
         "trigger_delay": 0.01
@@ -131,7 +127,7 @@
       "name_en": "Broken Moon Tail",
       "rarity": "epic",
       "stats": {
-        "bleed_damage": 6.0,
+        "bleed_stacks": 3.0,
         "cooldown": 0.45,
         "damage": 4.5,
         "projectile_speed": 750.0
@@ -552,11 +548,11 @@
       "name_en": "Amber Cocoon",
       "rarity": "epic",
       "stats": {
-        "spawn_interval": 12.0,
         "explosion_damage": 10.0,
         "puddle_duration": 30.0,
+        "shield_cooldown": 10.0,
         "slow_multiplier": 0.7,
-        "shield_cooldown": 10.0
+        "spawn_interval": 12.0
       },
       "tags": [
         "爆炸",
@@ -577,9 +573,9 @@
       "rarity": "epic",
       "stats": {
         "base_damage": 6.0,
-        "trigger_hits": 3.0,
         "execution_threshold": 0.25,
-        "max_multiplier": 2.0
+        "max_multiplier": 2.0,
+        "trigger_hits": 3.0
       },
       "tags": [
         "暗影",
@@ -600,13 +596,16 @@
       "rarity": "legendary",
       "shape": "1x1",
       "shape_cells": [
-        [0.0, 0.0]
+        [
+          0.0,
+          0.0
+        ]
       ],
       "stats": {
-        "fire_interval": 10.0,
-        "impact_damage": 20.0,
         "drag_speed": 450.0,
         "durability": 0.0,
+        "fire_interval": 10.0,
+        "impact_damage": 20.0,
         "respawn_time": 0.0
       },
       "tags": [
@@ -628,15 +627,18 @@
       "rarity": "legendary",
       "shape": "1x1",
       "shape_cells": [
-        [0.0, 0.0]
+        [
+          0.0,
+          0.0
+        ]
       ],
       "stats": {
-        "cooldown": 1.2,
-        "marble_count": 6.0,
-        "marble_damage": 3.5,
         "arc_damage_per_sec": 8.0,
         "connection_radius": 150.0,
+        "cooldown": 1.2,
         "durability": 0.0,
+        "marble_count": 6.0,
+        "marble_damage": 3.5,
         "respawn_time": 0.0
       },
       "tags": [
@@ -1026,7 +1028,9 @@
         ]
       ],
       "stats": {
-        "bleed_damage": 3.4,
+        "bleed_duration": 3.4,
+        "bleed_max_stacks": 3.0,
+        "bleed_stacks": 1.0,
         "damage": 4.5,
         "durability": 0.0,
         "respawn_time": 0.0
@@ -1463,10 +1467,8 @@
       "name_en": "Martyr Thorns",
       "rarity": "epic",
       "stats": {
-        "bleed_base": 0.45,
-        "bleed_duration": 4.0,
+        "bleed_duration": 4.2,
         "bleed_max_stacks": 3.0,
-        "bleed_speed": 0.2,
         "needle_damage": 2.2,
         "needle_interval": 1.6,
         "needle_speed": 420.0,
@@ -1539,17 +1541,25 @@
       "cost": 8.0,
       "design_intent": "标记敌人，配合高频攻击实现快速击杀。",
       "id": "vulnerability_trap",
-      "name": "易伤诅咒地毯",
+      "name": "诅咒地毯",
       "name_en": "Vulnerability Trap",
       "rarity": "epic",
-      "shape": "1x2",
+      "shape": "2x2",
       "shape_cells": [
         [
           0.0,
           0.0
         ],
         [
+          1.0,
+          0.0
+        ],
+        [
           0.0,
+          1.0
+        ],
+        [
+          1.0,
           1.0
         ]
       ],
@@ -1580,9 +1590,9 @@
         ]
       ],
       "stats": {
-        "bleed_base": 1.5,
-        "bleed_duration": 4.0,
-        "bleed_speed": 0.2,
+        "bleed_duration": 4.2,
+        "bleed_max_stacks": 5.0,
+        "bleed_stacks": 2.0,
         "damage": 10.0
       },
       "tags": [
@@ -1620,27 +1630,15 @@
       "name": "棱镜弩台",
       "name_en": "Prism Ballista",
       "rarity": "epic",
-      "shape": "2x2",
+      "shape": "1x1",
       "shape_cells": [
         [
           0.0,
           0.0
-        ],
-        [
-          1.0,
-          0.0
-        ],
-        [
-          0.0,
-          1.0
-        ],
-        [
-          1.0,
-          1.0
         ]
       ],
       "stats": {
-        "beam_damage": 3.5,
+        "beam_damage": 2.5,
         "beam_duration": 4.0,
         "beam_slow": 0.4,
         "cooldown": 6.0
@@ -1660,28 +1658,16 @@
       "name": "捕兽弩台",
       "name_en": "Trapping Ballista",
       "rarity": "epic",
-      "shape": "2x2",
+      "shape": "1x1",
       "shape_cells": [
         [
           0.0,
           0.0
-        ],
-        [
-          1.0,
-          0.0
-        ],
-        [
-          0.0,
-          1.0
-        ],
-        [
-          1.0,
-          1.0
         ]
       ],
       "stats": {
         "bind_duration": 1.5,
-        "bleed_damage": 8.0,
+        "bleed_stacks": 3.0,
         "cooldown": 3.5,
         "damage": 15.0
       },
@@ -1721,7 +1707,9 @@
       ],
       "stats": {
         "bind_duration": 2.2,
-        "bleed_damage": 12.0,
+        "bleed_duration": 4.2,
+        "bleed_max_stacks": 5.0,
+        "bleed_stacks": 4.0,
         "cooldown": 5.0,
         "trigger_radius": 140.0
       },

@@ -6,9 +6,7 @@ var velocity: Vector2 = Vector2.ZERO
 var speed: float = 420.0
 var turn_speed: float = 1.55
 var damage: float = 2.2
-var bleed_duration: float = 4.0
-var bleed_base: float = 0.45
-var bleed_speed: float = 0.2
+var bleed_duration: float = 4.2
 var bleed_max_stacks: int = 3
 var radius: float = 5.0
 var lifetime: float = 2.1
@@ -72,7 +70,8 @@ func _on_body_entered(body: Node) -> void:
 	if not ball.take_damage(damage):
 		queue_free()
 		return
-	ball.apply_gutted(1, bleed_duration, bleed_base, bleed_speed, bleed_max_stacks)
+	if ball.has_method("apply_speed_bleed"):
+		ball.apply_speed_bleed(1, bleed_duration, bleed_max_stacks)
 	if ball.has_method("_spawn_contact_effect_pulse"):
 		ball.call("_spawn_contact_effect_pulse", Color(0.82, 0.12, 0.18, 0.88), ball.ball_radius * 1.1)
 	queue_free()

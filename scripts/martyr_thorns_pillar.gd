@@ -9,9 +9,7 @@ var needle_interval: float = 1.6
 var needle_damage: float = 2.2
 var needle_speed: float = 420.0
 var needle_turn_speed: float = 1.55
-var bleed_duration: float = 4.0
-var bleed_base: float = 0.45
-var bleed_speed: float = 0.2
+var bleed_duration: float = 4.2
 var bleed_max_stacks: int = 3
 var pillar_radius: float = 26.0
 var _fire_timer: float = 0.6
@@ -23,8 +21,6 @@ func _ready() -> void:
 	set_meta("fixture_item_id", "martyr_thorns_pillar")
 	set_meta("team_id", team_id)
 	set_meta("bleed_duration", bleed_duration)
-	set_meta("bleed_base", bleed_base)
-	set_meta("bleed_speed", bleed_speed)
 	set_meta("bleed_max_stacks", bleed_max_stacks)
 	
 	var shape := CollisionShape2D.new()
@@ -87,8 +83,6 @@ func _launch_blood_needle(target: Ball) -> void:
 	needle.turn_speed = needle_turn_speed
 	needle.damage = needle_damage
 	needle.bleed_duration = bleed_duration
-	needle.bleed_base = bleed_base
-	needle.bleed_speed = bleed_speed
 	needle.bleed_max_stacks = bleed_max_stacks
 	var launch_dir := (target.global_position - global_position).normalized()
 	if launch_dir.length_squared() <= 0.001:

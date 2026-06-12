@@ -35,7 +35,7 @@ func _ready() -> void:
 	var circle := CircleShape2D.new()
 	circle.radius = 6.0
 	shape.shape = circle
-	add_child(shape)
+	add_child.call_deferred(shape)
 
 func _physics_process(delta: float) -> void:
 	# Update trail points

@@ -111,6 +111,8 @@ var contact_damage_bonus: float = 0.0
 var contact_damage_debuff_amount: float = 0.0
 var contact_damage_debuff_timer: float = 0.0
 var _collision_event_cooldowns: Dictionary = {}
+var _collision_event_last_frames: Dictionary = {}
+var _collision_event_last_positions: Dictionary = {}
 var runtime_contact_mods: Array[String] = []
 var external_speed_modifiers: Dictionary = {} # source_id -> multiplier
 var spring_horseshoe_cooldown: float = 15.0
@@ -214,11 +216,17 @@ var berserkers_armor_amount: float = 30.0
 var berserkers_armor_threshold: float = 0.2
 var armor: float = 0.0
 
+# Standard speed-scaled bleed model, aligned with Death's bleed behavior.
+const STANDARD_GUTTED_DURATION: float = 4.2
+const STANDARD_GUTTED_BASE_BLEED_PER_SECOND: float = 0.55
+const STANDARD_GUTTED_SPEED_BLEED_PER_SECOND: float = 1.10
+const STANDARD_GUTTED_MAX_STACKS: int = 5
+
 # Broken Moon Tail properties
 var broken_moon_tail_cooldown_max: float = 0.45
 var broken_moon_tail_damage: float = 4.5
 var broken_moon_tail_projectile_speed: float = 750.0
-var broken_moon_tail_bleed_damage: float = 6.0
+var broken_moon_tail_bleed_stacks: int = 3
 var _broken_moon_tail_cooldown: float = 0.0
 
 # Tesla Coil properties
@@ -713,7 +721,7 @@ func apply_armor_break(stacks: int) -> void:
 
 func _apply_rose_thorn_collar_contact_effect() -> void:
 	if take_damage(4.5):
-		apply_gutted(1, 3.4, 0.50, 0.30, 3)
+		apply_speed_bleed(1, 3.4, 3)
 
 func _on_ball_body_entered(body: Node) -> void:
 	if is_dead:
@@ -784,22 +792,10 @@ func _respawn_fixture(fixture: StaticBody2D) -> void:
 	# Respawn effect
 	_spawn_world_effect_pulse(fixture.global_position, Color(0.4, 0.8, 1.0, 0.6), 100.0, 0.5)
 
-func _emit_collision_event(body: Node, manual_contact_pos: Vector2 = Vector2.ZERO) -> void:
+func _emit_collision_event(body: Node, manual_contact_pos: Vector2 = Vector2.ZERO, bypass_cooldown: bool = false) -> void:
 	var collision_type := _get_collision_event_type(body)
 	if collision_type == "":
 		return
-	var event_key := _make_collision_event_key(body, collision_type)
-	
-	# Faster cooldown for environment to allow "sliding" triggers
-	var cooldown := 0.2
-	if collision_type == "ball_wall" or collision_type == "ball_fixture":
-		cooldown = 0.05
-		
-	if event_key != "" and _collision_event_cooldowns.has(event_key):
-		return
-	if event_key != "":
-		_collision_event_cooldowns[event_key] = cooldown
-		
 	var target_ball: Ball = body as Ball
 	var actual_contact_pos := manual_contact_pos
 	if actual_contact_pos == Vector2.ZERO:
@@ -809,6 +805,39 @@ func _emit_collision_event(body: Node, manual_contact_pos: Vector2 = Vector2.ZER
 		else:
 			# For walls/fixtures, the ball's position is the best approximation of the contact
 			actual_contact_pos = global_position
+
+	var event_key := _make_collision_event_key(body, collision_type)
+	var physics_frame := Engine.get_physics_frames()
+
+	# Prevent double-firing when the same collision is reported by both body_entered
+	# and direct contact sampling in the same physics frame.
+	if event_key != "":
+		var last_frame := int(_collision_event_last_frames.get(event_key, -1))
+		if last_frame == physics_frame:
+			return
+
+	# Faster cooldown for environment to allow "sliding" triggers without turning
+	# every sustained wall touch into a new "collision".
+	var cooldown := 0.2
+	var is_env_collision := (collision_type == "ball_wall" or collision_type == "ball_fixture")
+	if is_env_collision:
+		cooldown = 0.05
+
+	if not bypass_cooldown and event_key != "" and _collision_event_cooldowns.has(event_key):
+		if not is_env_collision:
+			return
+		var last_contact_variant = _collision_event_last_positions.get(event_key, null)
+		if last_contact_variant is Vector2:
+			var last_contact_pos: Vector2 = last_contact_variant
+			var min_separation := maxf(ball_radius * 0.9, 22.0)
+			if last_contact_pos.distance_to(actual_contact_pos) < min_separation:
+				return
+		else:
+			return
+	if event_key != "":
+		_collision_event_cooldowns[event_key] = cooldown
+		_collision_event_last_frames[event_key] = physics_frame
+		_collision_event_last_positions[event_key] = actual_contact_pos
 		
 	var payload := {
 		"source": self,
@@ -850,6 +879,8 @@ func _on_builtin_collision_event(payload: Dictionary) -> void:
 	
 	var is_env_collision := (collision_type == "ball_wall" or collision_type == "ball_fixture")
 	var contact_pos: Vector2 = payload.get("target_position", global_position)
+	if is_env_collision and target_node is StaticBody2D:
+		contact_pos = _resolve_env_contact_point(target_node, contact_pos)
 	
 	if collision_type == "ball_fixture" and target_node is StaticBody2D:
 		_handle_arena_fixture_collision(target_node, contact_pos)
@@ -1258,7 +1289,7 @@ func _sync_item_stats() -> void:
 				broken_moon_tail_cooldown_max = float(stats.get("cooldown", 0.45))
 				broken_moon_tail_damage = float(stats.get("damage", 4.5))
 				broken_moon_tail_projectile_speed = float(stats.get("projectile_speed", 750.0))
-				broken_moon_tail_bleed_damage = float(stats.get("bleed_damage", 6.0))
+				broken_moon_tail_bleed_stacks = int(stats.get("bleed_stacks", 3))
 			"tesla_coil":
 				tesla_coil_damage_ps = float(stats.get("damage_per_second", 4.5))
 				tesla_coil_electrode_duration = float(stats.get("electrode_duration", 6.0))
@@ -1753,7 +1784,7 @@ func _trigger_broken_moon_tail_shards(normal: Vector2) -> void:
 		# Crescent glass blades deal damage and bleed
 		wave.setup_wave(launch_dir, team_id, broken_moon_tail_damage, broken_moon_tail_projectile_speed, self)
 		# Set metadata for bleed if the wave script supports it, or it will just deal impact damage
-		wave.set_meta("bleed_damage", broken_moon_tail_bleed_damage)
+		wave.set_meta("bleed_stacks", broken_moon_tail_bleed_stacks)
 		get_parent().add_child.call_deferred(wave)
 		
 	_flash_hit()
@@ -2333,60 +2364,66 @@ func _integrate_forces(state: PhysicsDirectBodyState2D) -> void:
 	var clamped_pos := _clamp_point_to_arena(current_pos, ball_radius)
 	
 	if current_pos.distance_squared_to(clamped_pos) > 0.1:
-		state.transform.origin = clamped_pos
 		if arena_rect.size.x > 0.0 and arena_rect.size.y > 0.0:
 			var margin := maxf(ball_radius, 0.0)
 			var min_x := arena_rect.position.x + margin
 			var max_x := arena_rect.end.x - margin
 			var min_y := arena_rect.position.y + margin
 			var max_y := arena_rect.end.y - margin
-			var hit_left := current_pos.x < min_x
-			var hit_right := current_pos.x > max_x
-			var hit_top := current_pos.y < min_y
-			var hit_bottom := current_pos.y > max_y
-			var reflect_x := (hit_left and current_velocity.x < 0.0) or (hit_right and current_velocity.x > 0.0)
-			var reflect_y := (hit_top and current_velocity.y < 0.0) or (hit_bottom and current_velocity.y > 0.0)
-			var reflected := false
+			var remaining_time := maxf(state.step, 0.0)
+			var sim_pos := previous_pos
+			var sim_velocity := current_velocity
+			var collision_iterations := 0
+			var boundary_push := 0.05
+			while remaining_time > 0.00001 and collision_iterations < 3:
+				var hit_time := INF
+				var wall_normal := Vector2.ZERO
+				var synthetic_contact_pos := Vector2.ZERO
+				if sim_velocity.x < -0.001:
+					var t_left := (min_x - sim_pos.x) / sim_velocity.x
+					if t_left >= 0.0 and t_left <= remaining_time and t_left < hit_time:
+						hit_time = t_left
+						wall_normal = Vector2.RIGHT
+						synthetic_contact_pos = Vector2(min_x, sim_pos.y + sim_velocity.y * t_left)
+				elif sim_velocity.x > 0.001:
+					var t_right := (max_x - sim_pos.x) / sim_velocity.x
+					if t_right >= 0.0 and t_right <= remaining_time and t_right < hit_time:
+						hit_time = t_right
+						wall_normal = Vector2.LEFT
+						synthetic_contact_pos = Vector2(max_x, sim_pos.y + sim_velocity.y * t_right)
+				if sim_velocity.y < -0.001:
+					var t_top := (min_y - sim_pos.y) / sim_velocity.y
+					if t_top >= 0.0 and t_top <= remaining_time and t_top < hit_time:
+						hit_time = t_top
+						wall_normal = Vector2.DOWN
+						synthetic_contact_pos = Vector2(sim_pos.x + sim_velocity.x * t_top, min_y)
+				elif sim_velocity.y > 0.001:
+					var t_bottom := (max_y - sim_pos.y) / sim_velocity.y
+					if t_bottom >= 0.0 and t_bottom <= remaining_time and t_bottom < hit_time:
+						hit_time = t_bottom
+						wall_normal = Vector2.UP
+						synthetic_contact_pos = Vector2(sim_pos.x + sim_velocity.x * t_bottom, max_y)
+				
+				if wall_normal == Vector2.ZERO or not is_finite(hit_time):
+					break
+				
+				synthetic_contact_pos = _clamp_point_to_arena(synthetic_contact_pos, 0.0)
+				var boundary_body := _get_arena_boundary_for_normal(wall_normal)
+				if boundary_body != null:
+					_emit_collision_event(boundary_body, synthetic_contact_pos, true)
+				
+				sim_pos = synthetic_contact_pos + wall_normal * boundary_push
+				sim_velocity = sim_velocity.bounce(wall_normal) * 0.96
+				remaining_time = maxf(0.0, remaining_time - hit_time)
+				collision_iterations += 1
 			
-			# If both axes breach in the same frame, reflecting both would cause a
-			# full 180-degree reversal. Choose the wall that was likely hit first.
-			if reflect_x and reflect_y:
-				var hit_time_x := INF
-				var hit_time_y := INF
-				if absf(current_velocity.x) > 0.001:
-					var boundary_x := min_x if hit_left else max_x
-					hit_time_x = absf((boundary_x - previous_pos.x) / current_velocity.x)
-				if absf(current_velocity.y) > 0.001:
-					var boundary_y := min_y if hit_top else max_y
-					hit_time_y = absf((boundary_y - previous_pos.y) / current_velocity.y)
-				if hit_time_x < hit_time_y:
-					reflect_y = false
-				elif hit_time_y < hit_time_x:
-					reflect_x = false
-				elif absf(current_velocity.x) >= absf(current_velocity.y):
-					reflect_y = false
-				else:
-					reflect_x = false
-			
-			# Reflect using the breached wall axis only.
-			if reflect_x:
-				current_velocity.x = -current_velocity.x
-				reflected = true
-			if reflect_y:
-				current_velocity.y = -current_velocity.y
-				reflected = true
-			
-			if reflected:
-				var tangential_jitter := clampf(current_speed * 0.025, 8.0, 28.0)
-				if reflect_x and not reflect_y:
-					current_velocity.y += randf_range(-tangential_jitter, tangential_jitter)
-				elif reflect_y and not reflect_x:
-					current_velocity.x += randf_range(-tangential_jitter, tangential_jitter)
-				else:
-					current_velocity = current_velocity.rotated(randf_range(-0.08, 0.08))
-				state.linear_velocity = current_velocity * 0.96
-				current_velocity = state.linear_velocity
-				current_speed = current_velocity.length()
+			var resolved_pos := sim_pos + sim_velocity * remaining_time
+			state.transform.origin = _clamp_point_to_arena(resolved_pos, ball_radius)
+			state.linear_velocity = sim_velocity
+			current_velocity = state.linear_velocity
+			current_speed = current_velocity.length()
+		else:
+			state.transform.origin = clamped_pos
 
 	# 2. Special Steering (Vampire Homing)
 	if is_vampire_type and not is_dead and root_timer <= 0.0 and grabbed_victim == null:
@@ -3104,8 +3141,10 @@ func _spawn_justice_wave_at_angle(angle: float) -> void:
 	get_parent().add_child.call_deferred(wave)
 
 func apply_bleed(stacks: int) -> void:
-	# Standard bleed: 3 seconds, 0.5 base damage/s, 0.2 speed-based damage/s
-	apply_gutted(stacks, 3.0, 0.5, 0.2, 5)
+	apply_speed_bleed(stacks)
+
+func apply_speed_bleed(stacks: int, duration: float = STANDARD_GUTTED_DURATION, max_stacks: int = STANDARD_GUTTED_MAX_STACKS) -> void:
+	apply_gutted(stacks, duration, STANDARD_GUTTED_BASE_BLEED_PER_SECOND, STANDARD_GUTTED_SPEED_BLEED_PER_SECOND, max_stacks)
 
 func apply_gutted(stacks: int, duration: float, base_bleed: float, speed_bleed: float, max_stacks: int) -> void:
 	if is_dead or stacks <= 0:
@@ -3726,7 +3765,17 @@ func _tick_laser_prism_root_timers(delta: float) -> void:
 	for target in expired:
 		_laser_prism_root_timers.erase(target)
 
+func _resolve_env_contact_point(body: Node, hinted_pos: Vector2 = Vector2.ZERO) -> Vector2:
+	if hinted_pos != Vector2.ZERO:
+		var anchored_hint := _get_surface_anchor_point_from_position(body, hinted_pos)
+		if anchored_hint != Vector2.ZERO:
+			return anchored_hint
+	return _get_surface_anchor_point(body)
+
 func _get_surface_anchor_point(body: Node) -> Vector2:
+	return _get_surface_anchor_point_from_position(body, global_position)
+
+func _get_surface_anchor_point_from_position(body: Node, from_position: Vector2) -> Vector2:
 	if body is StaticBody2D:
 		var static_body: StaticBody2D = body
 		var best_point := Vector2.ZERO
@@ -3737,8 +3786,8 @@ func _get_surface_anchor_point(body: Node) -> Vector2:
 			var collision_shape: CollisionShape2D = child
 			if collision_shape.disabled or collision_shape.shape == null:
 				continue
-			var candidate := _get_collision_shape_surface_point(static_body, collision_shape, global_position)
-			var candidate_distance_sq := candidate.distance_squared_to(global_position)
+			var candidate := _get_collision_shape_surface_point(static_body, collision_shape, from_position)
+			var candidate_distance_sq := candidate.distance_squared_to(from_position)
 			if candidate_distance_sq < best_distance_sq:
 				best_distance_sq = candidate_distance_sq
 				best_point = candidate
@@ -3816,6 +3865,32 @@ func _get_arena_center() -> Vector2:
 	if cam != null:
 		return cam.global_position
 	return Vector2.ZERO
+
+func _get_arena_boundary_for_normal(normal: Vector2) -> StaticBody2D:
+	if normal.length_squared() <= 0.001:
+		return null
+	var arena_center := _get_arena_center()
+	for boundary_node in get_tree().get_nodes_in_group("arena_boundary"):
+		if not (boundary_node is StaticBody2D):
+			continue
+		var boundary: StaticBody2D = boundary_node
+		for child in boundary.get_children():
+			if not (child is CollisionShape2D):
+				continue
+			var collision_shape: CollisionShape2D = child
+			if not (collision_shape.shape is RectangleShape2D):
+				continue
+			var rect_shape: RectangleShape2D = collision_shape.shape
+			var half_size := rect_shape.size * 0.5
+			var shape_center := boundary.global_position + collision_shape.position.rotated(boundary.global_rotation)
+			var candidate_normal := Vector2.ZERO
+			if rect_shape.size.x >= rect_shape.size.y:
+				candidate_normal = Vector2.DOWN if shape_center.y <= arena_center.y else Vector2.UP
+			else:
+				candidate_normal = Vector2.RIGHT if shape_center.x <= arena_center.x else Vector2.LEFT
+			if candidate_normal.dot(normal) >= 0.99:
+				return boundary
+	return null
 
 func _get_arena_inner_rect() -> Rect2:
 	var arena_center := _get_arena_center()
@@ -5258,6 +5333,8 @@ func _tick_collision_event_cooldowns(delta: float) -> void:
 			expired_keys.append(str(cooldown_key_variant))
 	for cooldown_key in expired_keys:
 		_collision_event_cooldowns.erase(cooldown_key)
+		_collision_event_last_frames.erase(cooldown_key)
+		_collision_event_last_positions.erase(cooldown_key)
 
 func apply_root(duration: float) -> void:
 	if duration <= 0.0 or runtime_contact_mods.has("leaden_heart"):

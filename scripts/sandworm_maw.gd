@@ -71,9 +71,8 @@ func _trigger_sandworm(target: Ball) -> void:
 		target.apply_forced_freeze(bind_duration)
 		
 	# 3. Apply Bleed
-	if target.has_method("apply_gutted"):
-		# 3 stacks, 3 seconds duration, damage based on stacks
-		target.apply_gutted(bleed_stacks, 3.0, 4.0, 0.2, 5)
+	if target.has_method("apply_speed_bleed"):
+		target.apply_speed_bleed(bleed_stacks, 3.0, 5)
 		
 	# Visual Feedback
 	_spawn_visual_effect()

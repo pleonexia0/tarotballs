@@ -79,11 +79,15 @@ func _deactivate_beam() -> void:
 
 func _process_beam_hit(delta: float) -> void:
 	for body in _beam_area.get_overlapping_bodies():
-		if body.has_method("take_damage"):
-			# Damage over time
-			body.take_damage(beam_damage * delta)
-			# Slow effect (custom speed reduction)
-			if body.has_method("apply_slow"):
-				body.apply_slow(beam_slow, 0.2)
-			elif body is RigidBody2D:
-				body.linear_velocity *= (1.0 - beam_slow * delta * 5.0)
+		if not (body is Ball):
+			continue
+		var target_ball: Ball = body
+		if target_ball.is_dead or target_ball.team_id == team_id:
+			continue
+		# Damage over time
+		target_ball.take_damage(beam_damage * delta, null, false, true)
+		# Slow effect (custom speed reduction)
+		if target_ball.has_method("apply_slow"):
+			target_ball.apply_slow(beam_slow, 0.2)
+		else:
+			target_ball.linear_velocity *= (1.0 - beam_slow * delta * 5.0)

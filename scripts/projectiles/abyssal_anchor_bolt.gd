@@ -16,6 +16,7 @@ var _lifetime: float = 5.0
 func setup_bolt(source: Node2D, direction: Vector2, stats: Dictionary) -> void:
 	source_fixture = source
 	_origin_pos = source.global_position
+	team_id = source.get("team_id") if "team_id" in source else -1
 	_velocity = direction.normalized() * flight_speed
 	impact_damage = stats.get("impact_damage", 20.0)
 	drag_speed = stats.get("drag_speed", 450.0)
@@ -33,7 +34,7 @@ func _ready() -> void:
 	var rect := RectangleShape2D.new()
 	rect.size = Vector2(40, 12)
 	shape.shape = rect
-	add_child(shape)
+	add_child.call_deferred(shape)
 
 func _physics_process(delta: float) -> void:
 	if _is_dragging:
@@ -84,6 +85,8 @@ func _on_body_entered(body: Node) -> void:
 	if _is_dragging: return
 	
 	if body is Ball:
+		if body.team_id == team_id or body.is_dead:
+			return
 		_target_ball = body
 		_target_ball.take_damage(impact_damage, null, false, true)
 		

@@ -2,7 +2,9 @@ extends StaticBody2D
 
 var team_id: int = 0
 var bind_duration: float = 2.2
-var bleed_damage: float = 12.0
+var bleed_stacks: int = 4
+var bleed_duration: float = 4.2
+var bleed_max_stacks: int = 5
 var trigger_radius: float = 140.0
 var cooldown: float = 5.0
 
@@ -15,7 +17,9 @@ func setup_fixture(item_def: Dictionary, team: int, avg_center: Vector2) -> void
 	var stats: Dictionary = item_def.get("stats", {})
 	team_id = team
 	bind_duration = float(stats.get("bind_duration", 2.2))
-	bleed_damage = float(stats.get("bleed_damage", 12.0))
+	bleed_stacks = int(stats.get("bleed_stacks", 4))
+	bleed_duration = float(stats.get("bleed_duration", 4.2))
+	bleed_max_stacks = int(stats.get("bleed_max_stacks", 5))
 	trigger_radius = float(stats.get("trigger_radius", 140.0))
 	cooldown = float(stats.get("cooldown", 5.0))
 	_avg_center = avg_center
@@ -56,8 +60,8 @@ func _trigger_vines(target: Ball) -> void:
 	target.take_damage(5.0) # Small initial damage
 	if target.has_method("apply_forced_freeze"):
 		target.apply_forced_freeze(bind_duration)
-	if target.has_method("apply_gutted"):
-		target.apply_gutted(2, 4.0, bleed_damage / 4.0, 0.2, 5)
+	if target.has_method("apply_speed_bleed"):
+		target.apply_speed_bleed(bleed_stacks, bleed_duration, bleed_max_stacks)
 	
 	var tween = create_tween()
 	tween.tween_property(self, "modulate", Color(2.5, 0.5, 1.0), 0.1)

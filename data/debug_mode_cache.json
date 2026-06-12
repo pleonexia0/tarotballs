@@ -1,0 +1,179 @@
+{
+  "catalog_filter": "all",
+  "enemy": {
+    "backpack_items": [],
+    "bonus_round_gold": 0,
+    "gold": 0,
+    "hearts": 5,
+    "locked_shop_entry_ids": [],
+    "next_inventory_id": 6,
+    "pending_fusions": [],
+    "player_board": {
+      "active_height": 16,
+      "active_width": 8,
+      "height": 16,
+      "placed_items": [
+        {
+          "category": "arena_fixture",
+          "inventory_id": "inv_2",
+          "is_locked": false,
+          "item_id": "dark_altar",
+          "origin": [
+            4,
+            11
+          ],
+          "rotation": 0
+        },
+        {
+          "category": "arena_fixture",
+          "inventory_id": "inv_3",
+          "is_locked": false,
+          "item_id": "dark_altar",
+          "origin": [
+            4,
+            3
+          ],
+          "rotation": 0
+        },
+        {
+          "category": "arena_fixture",
+          "inventory_id": "inv_4",
+          "is_locked": false,
+          "item_id": "rose_trapping_pillar",
+          "origin": [
+            1,
+            5
+          ],
+          "rotation": 0
+        },
+        {
+          "category": "arena_fixture",
+          "inventory_id": "inv_5",
+          "is_locked": false,
+          "item_id": "rose_trapping_pillar",
+          "origin": [
+            1,
+            9
+          ],
+          "rotation": 0
+        }
+      ],
+      "width": 8
+    },
+    "roster": [
+      {
+        "equipped_items": [],
+        "hero_id": "Tower",
+        "inventory_id": "inv_1"
+      }
+    ],
+    "round_index": 0,
+    "shop_entries": [],
+    "trophies": 0
+  },
+  "player": {
+    "backpack_items": [],
+    "bonus_round_gold": 0,
+    "gold": 0,
+    "hearts": 5,
+    "locked_shop_entry_ids": [],
+    "next_inventory_id": 9,
+    "pending_fusions": [],
+    "player_board": {
+      "active_height": 16,
+      "active_width": 8,
+      "height": 16,
+      "placed_items": [
+        {
+          "category": "arena_fixture",
+          "inventory_id": "inv_3",
+          "is_locked": false,
+          "item_id": "prism_ballista",
+          "origin": [
+            0,
+            7
+          ],
+          "rotation": 0
+        },
+        {
+          "category": "arena_fixture",
+          "inventory_id": "inv_6",
+          "is_locked": false,
+          "item_id": "trapping_ballista",
+          "origin": [
+            0,
+            5
+          ],
+          "rotation": 0
+        },
+        {
+          "category": "arena_fixture",
+          "inventory_id": "inv_2",
+          "is_locked": false,
+          "item_id": "prism_ballista",
+          "origin": [
+            0,
+            3
+          ],
+          "rotation": 0
+        },
+        {
+          "category": "arena_fixture",
+          "inventory_id": "inv_5",
+          "is_locked": false,
+          "item_id": "trapping_ballista",
+          "origin": [
+            0,
+            9
+          ],
+          "rotation": 0
+        },
+        {
+          "category": "arena_fixture",
+          "inventory_id": "inv_4",
+          "is_locked": false,
+          "item_id": "prism_ballista",
+          "origin": [
+            0,
+            11
+          ],
+          "rotation": 0
+        },
+        {
+          "category": "floor_tile",
+          "inventory_id": "inv_7",
+          "is_locked": false,
+          "item_id": "sandworm_maw",
+          "origin": [
+            5,
+            3
+          ],
+          "rotation": 0
+        },
+        {
+          "category": "floor_tile",
+          "inventory_id": "inv_8",
+          "is_locked": false,
+          "item_id": "sandworm_maw",
+          "origin": [
+            5,
+            10
+          ],
+          "rotation": 0
+        }
+      ],
+      "width": 8
+    },
+    "roster": [
+      {
+        "equipped_items": [],
+        "hero_id": "Strength",
+        "inventory_id": "inv_1"
+      }
+    ],
+    "round_index": 0,
+    "shop_entries": [],
+    "trophies": 0
+  },
+  "selected_side": 0
+}

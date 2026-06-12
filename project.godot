@@ -30,6 +30,10 @@ window/stretch/mode="canvas_items"
 2d_physics/layer_2="weapons"
 2d_physics/layer_3="arena_walls"
 
+[physics]
+
+common/physics_ticks_per_second=120
+
 [rendering]
 
 renderer/rendering_method="gl_compatibility"

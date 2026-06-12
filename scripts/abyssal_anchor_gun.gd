@@ -37,20 +37,21 @@ func _physics_process(delta: float) -> void:
 func _fire() -> void:
 	var target := _find_nearest_enemy()
 	if not target: return
+	var emit_origin := _get_emit_origin()
 	
-	var dir := (target.global_position - global_position).normalized()
+	var dir := (target.global_position - emit_origin).normalized()
 	
 	var bolt_script: GDScript = load("res://scripts/projectiles/abyssal_anchor_bolt.gd")
 	if not bolt_script: return
 	
 	var bolt: Area2D = Area2D.new()
 	bolt.set_script(bolt_script)
-	bolt.global_position = global_position
+	bolt.global_position = emit_origin
 	bolt.call("setup_bolt", self, dir, {
 		"impact_damage": impact_damage,
 		"drag_speed": drag_speed
 	})
-	get_parent().add_child(bolt)
+	get_parent().add_child.call_deferred(bolt)
 	
 	# Visual feedback for firing
 	_spawn_flash_effect()
@@ -70,17 +71,20 @@ func _find_nearest_enemy() -> Ball:
 	
 	return nearest
 
+func _get_emit_origin() -> Vector2:
+	return _avg_center if _avg_center != Vector2.ZERO else global_position
+
 func _spawn_flash_effect() -> void:
 	var pulse_script = load("res://scripts/world_effect_pulse.gd")
 	if not pulse_script: return
 	
 	var pulse = Node2D.new()
 	pulse.set_script(pulse_script)
-	pulse.global_position = global_position
+	pulse.global_position = _get_emit_origin()
 	pulse.color = Color(0.6, 0.2, 0.8, 0.8)
 	pulse.radius = 60.0
 	pulse.duration = 0.4
-	get_parent().add_child(pulse)
+	get_parent().add_child.call_deferred(pulse)
 
 func _draw() -> void:
 	# Draw the gun base - A heavy, dark iron turret with a rotating top

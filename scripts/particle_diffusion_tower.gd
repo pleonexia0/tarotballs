@@ -42,6 +42,7 @@ func on_hit_by_ball(_ball: Node2D) -> void:
 func _trigger_burst() -> void:
 	var marble_script: GDScript = load("res://scripts/projectiles/particle_charge_marble.gd")
 	if not marble_script: return
+	var emit_origin := _get_emit_origin()
 	
 	var stats = {
 		"marble_damage": marble_damage,
@@ -53,9 +54,9 @@ func _trigger_burst() -> void:
 		var dir = Vector2.RIGHT.rotated(randf() * TAU)
 		var marble = Area2D.new()
 		marble.set_script(marble_script)
-		marble.global_position = global_position
+		marble.global_position = emit_origin
 		marble.call("setup_marble", self, dir, stats)
-		get_parent().add_child(marble)
+		get_parent().add_child.call_deferred(marble)
 		
 	# Visual effect
 	_spawn_flash()
@@ -65,11 +66,14 @@ func _spawn_flash() -> void:
 	if not pulse_script: return
 	var pulse = Node2D.new()
 	pulse.set_script(pulse_script)
-	pulse.global_position = global_position
+	pulse.global_position = _get_emit_origin()
 	pulse.color = Color(0.4, 0.8, 1.0, 0.8)
 	pulse.radius = 80.0
 	pulse.duration = 0.3
-	get_parent().add_child(pulse)
+	get_parent().add_child.call_deferred(pulse)
+
+func _get_emit_origin() -> Vector2:
+	return _avg_center if _avg_center != Vector2.ZERO else global_position
 
 func _draw() -> void:
 	# Draw the tower - High-tech metallic tower with blue energy coils

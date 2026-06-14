@@ -9,8 +9,7 @@ var _travelled_distance: float = 0.0
 var max_distance: float = 1200.0
 
 func _ready() -> void:
-	# 8 is for projectiles, but we want to customize collision behavior
-	collision_layer = 0 
+	collision_layer = 8
 	collision_mask = 1 | 32 # 1 is Ball, 32 is often used for other entities/spawnlings
 	
 	add_to_group("projectiles")
@@ -84,7 +83,13 @@ func _try_damage_target(target: Node) -> bool:
 	
 	# Team check
 	var attacker: Ball = source_ball if is_instance_valid(source_ball) else null
-	if target.has_method("is_ally_with_ball") and attacker != null:
+	if target is Ball:
+		if attacker != null and not attacker.is_hostile_to_ball(target):
+			return false
+	elif target is EmpressSpawnling:
+		if attacker != null and not attacker.is_hostile_to_spawnling(target):
+			return false
+	elif target.has_method("is_ally_with_ball") and attacker != null:
 		if target.call("is_ally_with_ball", attacker):
 			return false
 	elif target.get("team_id") != null and attacker != null:
@@ -93,7 +98,7 @@ func _try_damage_target(target: Node) -> bool:
 
 	# Apply damage
 	if target.has_method("take_damage"):
-		target.take_damage(damage, attacker, false, true) # is_item_damage = true
+		target.take_damage(damage, attacker)
 		
 		# Apply speed-scaled bleed if requested by meta.
 		if has_meta("bleed_stacks") and target.has_method("apply_speed_bleed"):

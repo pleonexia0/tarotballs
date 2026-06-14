@@ -40,14 +40,17 @@ func _fire() -> void:
 	var emit_origin := _get_emit_origin()
 	
 	var dir := (target.global_position - emit_origin).normalized()
+	if dir.length_squared() <= 0.001:
+		dir = Vector2.RIGHT if team_id == 0 else Vector2.LEFT
+	var spawn_offset := dir * 42.0
 	
 	var bolt_script: GDScript = load("res://scripts/projectiles/abyssal_anchor_bolt.gd")
 	if not bolt_script: return
 	
 	var bolt: Area2D = Area2D.new()
 	bolt.set_script(bolt_script)
-	bolt.global_position = emit_origin
-	bolt.call("setup_bolt", self, dir, {
+	bolt.global_position = emit_origin + spawn_offset
+	bolt.call("setup_bolt", self, emit_origin, dir, {
 		"impact_damage": impact_damage,
 		"drag_speed": drag_speed
 	})
@@ -64,7 +67,7 @@ func _find_nearest_enemy() -> Ball:
 		if not is_instance_valid(ball) or ball.is_dead: continue
 		if ball.team_id == team_id: continue # Friendly
 		
-		var dist: float = global_position.distance_to(ball.global_position)
+		var dist: float = _get_emit_origin().distance_to(ball.global_position)
 		if dist < nearest_dist:
 			nearest_dist = dist
 			nearest = ball
@@ -87,6 +90,9 @@ func _spawn_flash_effect() -> void:
 	get_parent().add_child.call_deferred(pulse)
 
 func _draw() -> void:
+	var draw_origin := _get_emit_origin()
+	draw_set_transform(draw_origin, 0.0, Vector2.ONE)
+
 	# Draw the gun base - A heavy, dark iron turret with a rotating top
 	var base_color: Color = Color(0.1, 0.1, 0.12, 1.0)
 	var accent_color: Color = Color(0.3, 0.1, 0.5, 1.0) # Purple abyss energy
@@ -105,3 +111,4 @@ func _draw() -> void:
 	# Timer arc
 	var ratio: float = clampf(1.0 - (_timer / fire_interval), 0.0, 1.0)
 	draw_arc(Vector2.ZERO, 35.0, -PI/2, -PI/2 + TAU * ratio, 32, Color(1.0, 0.8, 0.2, 0.8), 4.0)
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)

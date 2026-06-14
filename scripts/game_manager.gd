@@ -3415,19 +3415,26 @@ func _spawn_floor_tile_logic(fixture_plan: Dictionary) -> void:
 		)
 	elif item_id == "prism_guide":
 		var stats = item_def.get("stats", {})
-		var homing_strength = float(stats.get("homing_strength", 2.5))
+		var speed_multiplier = float(stats.get("speed_multiplier", 1.2))
 		area.area_entered.connect(func(other):
 			if other.is_in_group("projectiles"):
-				# Projectiles should have a source_ball meta or property
 				var source_ball = other.get("source_ball")
+				var projectile_team_id := -999
+				if source_ball != null and is_instance_valid(source_ball):
+					projectile_team_id = int(source_ball.team_id)
+				elif other.get("team_id") != null:
+					projectile_team_id = int(other.get("team_id"))
+				elif other.get("source_team_id") != null:
+					projectile_team_id = int(other.get("source_team_id"))
+				if projectile_team_id == -999 or projectile_team_id != team_id:
+					return
 				
 				# Find nearest enemy ball
 				var target = null
 				var min_dist = 999999.0
 				for b in balls:
 					if is_instance_valid(b) and not b.is_dead:
-						# Only target enemies
-						if source_ball and b.team_id == source_ball.team_id:
+						if projectile_team_id != -999 and b.team_id == projectile_team_id:
 							continue
 						
 						var dist = other.global_position.distance_to(b.global_position)
@@ -3436,8 +3443,27 @@ func _spawn_floor_tile_logic(fixture_plan: Dictionary) -> void:
 							target = b
 				
 				if target:
-					other.set_meta("homing_target", target)
-					other.set_meta("homing_strength", homing_strength)
+					var desired_dir: Vector2 = (target.global_position - other.global_position).normalized()
+					if desired_dir.length_squared() <= 0.001:
+						return
+					var current_speed := 0.0
+					if other.get("velocity") != null:
+						var current_velocity: Vector2 = other.get("velocity")
+						current_speed = current_velocity.length()
+						if other.get("speed") != null:
+							current_speed = maxf(current_speed, float(other.get("speed")))
+						other.set("velocity", desired_dir * maxf(1.0, current_speed) * speed_multiplier)
+					if other.get("direction") != null:
+						other.set("direction", desired_dir)
+						if other.get("speed") != null:
+							var boosted_speed := maxf(float(other.get("speed")) * speed_multiplier, 1.0)
+							other.set("speed", boosted_speed)
+					if other.has_meta("homing_target"):
+						other.remove_meta("homing_target")
+					if other.has_meta("homing_strength"):
+						other.remove_meta("homing_strength")
+					if other.get("rotation") != null:
+						other.set("rotation", desired_dir.angle())
 					
 					# Visual feedback: subtle flash
 					if other.has_method("queue_redraw"):
@@ -3455,7 +3481,7 @@ func _spawn_floor_tile_logic(fixture_plan: Dictionary) -> void:
 	elif item_id == "wolftrap_jaw":
 		var stats = item_def.get("stats", {})
 		area.set_script(load("res://scripts/wolftrap_jaw_fixture.gd"))
-		area.call("setup_trap", team_id, stats)
+		area.call("setup_trap", team_id, stats, avg_center)
 
 	if not all_centers.is_empty():
 		var label = Label.new()

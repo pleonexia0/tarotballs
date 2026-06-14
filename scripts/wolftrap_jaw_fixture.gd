@@ -4,11 +4,13 @@ var team_id: int = 0
 var bleed_layers: int = 2
 var root_duration: float = 1.0
 var triggered_balls: Array[int] = [] # Array of instance IDs
+var _avg_center: Vector2 = Vector2.ZERO
 
-func setup_trap(p_team_id: int, stats: Dictionary) -> void:
+func setup_trap(p_team_id: int, stats: Dictionary, avg_center: Vector2 = Vector2.ZERO) -> void:
 	team_id = p_team_id
 	bleed_layers = int(stats.get("bleed_layers", 2))
 	root_duration = float(stats.get("root_duration", 1.0))
+	_avg_center = avg_center
 	
 	body_entered.connect(_on_body_entered)
 
@@ -63,6 +65,8 @@ func _process(delta: float) -> void:
 			queue_redraw()
 
 func _draw() -> void:
+	draw_set_transform(_avg_center, 0.0, Vector2.ONE)
+
 	# Basic visual representation of the trap
 	var color = Color(0.5, 0.5, 0.5, 0.4) # Normal state: Grayish
 	if _is_closed:
@@ -93,3 +97,4 @@ func _draw() -> void:
 			var p3 = Vector2(0, offset) + Vector2.RIGHT.rotated(-angle) * size
 			var p4 = Vector2(0, offset) + Vector2.RIGHT.rotated(-angle) * (size - 8)
 			draw_line(p3, p4, color, 2.0)
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)

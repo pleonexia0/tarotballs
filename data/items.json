@@ -2,9 +2,9 @@
   "items": [
     {
       "category": "floor_tile",
-      "combat_text": "穿过该地块的我方投射物获得弱追踪效果。优先锁定最近的敌方主将。",
+      "combat_text": "穿过该地块的我方投射物会朝最近的敌方主将直接转向，并获得一次加速。",
       "cost": 5.0,
-      "design_intent": "将直线弹幕转化为追踪弹幕，提升远程构筑的命中率。",
+      "design_intent": "将直线弹幕转化为一次性制导弹幕，提供转向修正与短促提速。",
       "id": "prism_guide",
       "name": "棱镜导板",
       "name_en": "Prism Guide Plate",
@@ -17,17 +17,17 @@
         ]
       ],
       "stats": {
-        "homing_strength": 2.5
+        "speed_multiplier": 1.2
       },
       "tags": [
         "地块",
         "弹幕",
-        "追踪"
+        "制导"
       ]
     },
     {
       "category": "floor_tile",
-      "combat_text": "巨型沙虫潜伏的地带。敌方球在区域内停留超过 0.8 秒后会被沙虫咬住并拖向中心，束缚 1 秒并施加 1 层流血。",
+      "combat_text": "巨型沙虫潜伏的地带。敌方球进入区域后会被沙虫咬住并拖向中心，束缚 1 秒并造成 9 点伤害。",
       "cost": 0.0,
       "design_intent": "融合道具：狼牙夹+流沙陷阱。从被动陷阱进化为主动捕食地块。",
       "id": "sandworm_maw",
@@ -56,15 +56,15 @@
       ],
       "stats": {
         "bind_duration": 1.0,
-        "bleed_stacks": 1.0,
         "cooldown": 10.0,
+        "damage": 9.0,
         "pull_force": 800.0,
         "trigger_delay": 0.01
       },
       "tags": [
         "地块",
         "束缚",
-        "流血",
+        "伤害",
         "控制"
       ]
     },
@@ -586,7 +586,7 @@
     },
     {
       "category": "arena_fixture",
-      "combat_text": "融合道具：城堡弩机+引力锚点。每 10 秒向最近敌人发射一枚带有深渊锁链的巨型弩箭。命中造成 20 点伤害并将其死死钩住，随后强行拖拽目标直至其撞上障碍物或到达锚枪位置。",
+      "combat_text": "融合道具：城堡弩机+引力锚点。每 8 秒向最近敌人发射一枚带有深渊锁链的巨型弩箭。命中造成 20 点伤害并将其死死钩住，随后强行拖拽目标直至其撞上障碍物或到达锚枪位置。",
       "cost": 0.0,
       "design_intent": "传奇级控场建筑。通过强制位移彻底破坏敌方的物理节奏，将敌人拉入我方的火力网或强制其撞墙受伤。",
       "id": "abyssal_anchor_gun",
@@ -604,7 +604,7 @@
       "stats": {
         "drag_speed": 450.0,
         "durability": 0.0,
-        "fire_interval": 10.0,
+        "fire_interval": 8.0,
         "impact_damage": 20.0,
         "respawn_time": 0.0
       },
@@ -622,7 +622,7 @@
       "design_intent": "极致的场面压制道具。模仿‘雅各布天梯’效果，通过密集的移动电网封锁整个战场。",
       "id": "particle_diffusion_tower",
       "is_fusion": true,
-      "name": "高压粒子扩散塔",
+      "name": "粒子加速器",
       "name_en": "Particle Diffusion Tower",
       "rarity": "legendary",
       "shape": "1x1",
@@ -1437,7 +1437,7 @@
     },
     {
       "category": "hero_mod",
-      "combat_text": "该球上场时，在场地上可部署的位置随机空投 3 个毒性孢子。孢子具有 5 点生命值，碰撞时造成 3 点伤害并附带毒属性效果。",
+      "combat_text": "该球上场时，在场地上可部署的位置随机空投 3 个毒性孢子。孢子具有 15 点生命值，碰撞时造成 3 点伤害并附带毒属性效果。",
       "cost": 9.0,
       "design_intent": "开场制造混乱并提供持续性毒素输出。",
       "id": "toxic_spore_pod",
@@ -1446,7 +1446,7 @@
       "rarity": "epic",
       "stats": {
         "damage": 3.0,
-        "hp": 5.0,
+        "hp": 15.0,
         "poison_damage": 2.0,
         "poison_duration": 2.0,
         "spawn_count": 3.0
@@ -1711,7 +1711,7 @@
         "bleed_max_stacks": 5.0,
         "bleed_stacks": 4.0,
         "cooldown": 5.0,
-        "trigger_radius": 140.0
+        "trigger_radius": 60.0
       },
       "tags": [
         "建筑",

@@ -76,6 +76,11 @@ func _get_emit_origin() -> Vector2:
 	return _avg_center if _avg_center != Vector2.ZERO else global_position
 
 func _draw() -> void:
+	var draw_origin := _avg_center
+	if draw_origin == Vector2.ZERO:
+		draw_origin = Vector2.ZERO
+	draw_set_transform(draw_origin, 0.0, Vector2.ONE)
+
 	# Draw the tower - High-tech metallic tower with blue energy coils
 	var base_color = Color(0.2, 0.2, 0.25, 1.0)
 	var energy_color = Color(0.4, 0.8, 1.0, 1.0)
@@ -96,3 +101,4 @@ func _draw() -> void:
 	
 	# Legendary glow
 	draw_arc(Vector2.ZERO, 30.0, 0.0, TAU, 32, Color(1.0, 0.8, 0.2, 0.3), 2.0)
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)

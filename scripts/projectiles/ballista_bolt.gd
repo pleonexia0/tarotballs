@@ -14,7 +14,7 @@ func setup_bolt(dir: Vector2, team: int, dmg: float, ab: int) -> void:
 	rotation = direction.angle()
 	
 	# 设置碰撞掩码：1是球，4是墙壁和障碍物
-	collision_layer = 0
+	collision_layer = 8
 	collision_mask = 1 | 4
 	
 	# 动态添加碰撞形状，确保有判定范围

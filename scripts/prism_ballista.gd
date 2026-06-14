@@ -36,7 +36,7 @@ func _ready() -> void:
 	
 	_beam_area = Area2D.new()
 	_beam_area.collision_layer = 0
-	_beam_area.collision_mask = 1 # Balls
+	_beam_area.collision_mask = 1 | 32 # Balls and hostile summons
 	var shape = CollisionShape2D.new()
 	var rect = RectangleShape2D.new()
 	rect.size = Vector2(1000.0, 20.0)
@@ -79,15 +79,33 @@ func _deactivate_beam() -> void:
 
 func _process_beam_hit(delta: float) -> void:
 	for body in _beam_area.get_overlapping_bodies():
-		if not (body is Ball):
-			continue
-		var target_ball: Ball = body
-		if target_ball.is_dead or target_ball.team_id == team_id:
-			continue
-		# Damage over time
+		_try_damage_beam_target(body, delta)
+	for area in _beam_area.get_overlapping_areas():
+		_try_damage_beam_target(area, delta)
+
+func _try_damage_beam_target(target: Node, delta: float) -> void:
+	if not target.has_method("take_damage"):
+		return
+	if bool(target.get("is_dead")):
+		return
+	if target is Ball:
+		var target_ball: Ball = target
+		if target_ball.team_id == team_id:
+			return
 		target_ball.take_damage(beam_damage * delta, null, false, true)
-		# Slow effect (custom speed reduction)
 		if target_ball.has_method("apply_slow"):
 			target_ball.apply_slow(beam_slow, 0.2)
 		else:
 			target_ball.linear_velocity *= (1.0 - beam_slow * delta * 5.0)
+		return
+	var target_team_id = target.get("team_id")
+	if target_team_id != null:
+		if int(target_team_id) == team_id:
+			return
+		target.take_damage(beam_damage * delta, null)
+		return
+	var source_ball = target.get("source_ball")
+	if is_instance_valid(source_ball) and source_ball is Ball:
+		if int(source_ball.team_id) == team_id:
+			return
+		target.take_damage(beam_damage * delta, null)

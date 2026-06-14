@@ -13,17 +13,17 @@ var _target_ball: Ball = null
 var _is_dragging: bool = false
 var _lifetime: float = 5.0
 
-func setup_bolt(source: Node2D, direction: Vector2, stats: Dictionary) -> void:
+func setup_bolt(source: Node2D, origin: Vector2, direction: Vector2, stats: Dictionary) -> void:
 	source_fixture = source
-	_origin_pos = source.global_position
-	team_id = source.get("team_id") if "team_id" in source else -1
+	_origin_pos = origin
+	team_id = int(source.get("team_id")) if source.get("team_id") != null else -1
 	_velocity = direction.normalized() * flight_speed
 	impact_damage = stats.get("impact_damage", 20.0)
 	drag_speed = stats.get("drag_speed", 450.0)
 	rotation = _velocity.angle()
 	
 	# Collision: Detect balls and walls
-	collision_layer = 0
+	collision_layer = 8
 	collision_mask = 1 | 4 # Layer 1 (Balls), Layer 4 (Walls/Obstacles)
 
 func _ready() -> void:
@@ -83,6 +83,8 @@ func _process_dragging(delta: float) -> void:
 
 func _on_body_entered(body: Node) -> void:
 	if _is_dragging: return
+	if body == source_fixture:
+		return
 	
 	if body is Ball:
 		if body.team_id == team_id or body.is_dead:
@@ -126,12 +128,15 @@ func _draw() -> void:
 	# Chain visual: black with silver highlights
 	var chain_color: Color = Color(0.15, 0.15, 0.15, 0.9)
 	var link_color: Color = Color(0.6, 0.6, 0.6, 0.8)
+	var glow_color: Color = Color(0.62, 0.30, 0.95, 0.55)
 	
 	var segment_len: float = 15.0
 	var vec: Vector2 = end_local - start_local
 	var total_dist: float = vec.length()
+	if total_dist > 2.0:
+		draw_line(start_local, end_local, Color(chain_color.r, chain_color.g, chain_color.b, 0.35), 4.0)
 	var segments: int = int(total_dist / segment_len)
-	var dir: Vector2 = vec.normalized()
+	var dir: Vector2 = vec.normalized() if total_dist > 0.001 else Vector2.RIGHT
 	
 	for i in range(segments):
 		var p: Vector2 = start_local + dir * i * segment_len
@@ -154,6 +159,9 @@ func _draw() -> void:
 		Vector2(5, -12),   # Barb bottom
 	])
 	draw_polygon(points, PackedColorArray([head_color]))
+	draw_polyline(points + PackedVector2Array([points[0]]), Color(0.75, 0.75, 0.82, 0.95), 2.0)
+	draw_arc(Vector2.ZERO, 11.0, 0.0, TAU, 18, glow_color, 2.0)
+	draw_circle(Vector2(-10.0, 0.0), 4.0, Color(0.45, 0.45, 0.5, 1.0))
 	
 	# Golden glow for Legendary status
 	draw_arc(Vector2.ZERO, 15.0, 0.0, TAU, 16, Color(1.0, 0.8, 0.2, 0.4), 2.0)

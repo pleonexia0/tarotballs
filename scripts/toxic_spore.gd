@@ -88,12 +88,9 @@ func _on_body_entered(body: Node) -> void:
 			target_ball.take_damage(impact_damage, attacker, false, true)
 			# Apply poison
 			target_ball.apply_poison(poison_damage, poison_duration)
-			
-			# Take damage on impact (spores are fragile)
-			take_damage(1.5)
 	elif body is StaticBody2D:
-		# Bounce effect or wall damage? Spores take minor damage from walls to limit lifetime
-		take_damage(0.2)
+		# Spores bounce off walls, but collisions no longer damage the spore itself.
+		pass
 
 func is_hostile_to_ball(other: Ball) -> bool:
 	return other.team_id != team_id

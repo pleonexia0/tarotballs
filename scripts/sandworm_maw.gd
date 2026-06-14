@@ -4,7 +4,7 @@ var team_id: int = 0
 var trigger_delay: float = 0.8
 var bind_duration: float = 1.0
 var pull_force: float = 800.0
-var bleed_stacks: int = 3
+var damage: float = 9.0
 var cooldown: float = 10.0
 
 var _avg_center: Vector2
@@ -19,7 +19,7 @@ func setup_fixture(item_def: Dictionary, team: int, avg_center: Vector2) -> void
 	trigger_delay = float(stats.get("trigger_delay", 0.8))
 	bind_duration = float(stats.get("bind_duration", 1.0))
 	pull_force = float(stats.get("pull_force", 800.0))
-	bleed_stacks = int(stats.get("bleed_stacks", 3))
+	damage = float(stats.get("damage", 9.0))
 	cooldown = float(stats.get("cooldown", 10.0))
 	_avg_center = avg_center
 
@@ -70,9 +70,8 @@ func _trigger_sandworm(target: Ball) -> void:
 	if target.has_method("apply_forced_freeze"):
 		target.apply_forced_freeze(bind_duration)
 		
-	# 3. Apply Bleed
-	if target.has_method("apply_speed_bleed"):
-		target.apply_speed_bleed(bleed_stacks, 3.0, 5)
+	# 3. Deal direct damage
+	target.take_damage(damage)
 		
 	# Visual Feedback
 	_spawn_visual_effect()
